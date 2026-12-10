@@ -260,41 +260,57 @@ def bold_text(body, font_path, width, cx, cy, z, depth, grow):
 
 
 # The golf ball is its own part. Fine detail prints cleanly only on a top surface, and the lid's top
-# is the face that sits on the bed, so the ball is a thin badge printed face-up that presses into a
-# pocket in the lid. It can also be printed in a second colour.
-BADGE_C, BADGE_R, BADGE_T = (0.0, 9.5), 23.0, 1.2
-BADGE_FIT   = 0.1                   # radial clearance in the pocket; crush ribs take up the rest
-BADGE_KEY   = (7.0, 2.5)            # a tab at the bottom edge, so the badge only goes in upright
+# is the face that sits on the bed, so the ball is a badge printed face-up. It can also be printed in
+# a second colour. It goes in from INSIDE the lid: its face fills a window in the roof and a wider
+# flange on its back seats in a counterbore, so it cannot come out of the closed case. (A pocket in
+# the outer face did not hold: its floor is a wide bridge on the bed side, which sags and lifts the
+# insert off its ribs.) Crush ribs in the window hold it while the lid is off.
+BADGE_C, BADGE_R, BADGE_T = (0.0, 11.0), 22.5, ROOF
+BADGE_FIT   = 0.1                   # radial clearance in the window; crush ribs take up the rest
+BADGE_KEY   = (6.0, 1.2)            # a tab at the bottom edge, so the badge only goes in upright
 BADGE_ART   = 0.4                   # artwork depth: two layers
+FLANGE, FLANGE_T, FLANGE_FIT = 1.1, 0.8, 0.2    # the lip behind the roof: overhang, thickness, radial clearance
+RIB_PROUD   = 0.25                  # crush rib height off the window wall (0.15 mm of interference)
 # The oss/golf wordmark gets the same treatment: on the bed face the insides of its o and g are
-# specks of first layer with nothing to hold them, and they do not survive.
-PLATE_C, PLATE_W, PLATE_H, PLATE_R = (0.0, -27.5), 51.0, 10.5, 2.2
-PLATE_KEY = (-15.0, 5.0, 1.5)       # tab on the top edge: x centre, width, height
+# specks of first layer with nothing to hold them, and they do not survive. It sits between the
+# hold-down columns, which run up to the roof.
+PLATE_C, PLATE_W, PLATE_H, PLATE_R = (0.0, -20.6), 51.0, 10.2, 2.2
+PLATE_KEY = (0.0, 5.0, 1.5)         # tab on the bottom edge: x centre, width, height
 
 
 def plate_outline(grow=0.0):
     cx, cy = PLATE_C
     kx, kw, kh = PLATE_KEY
-    top = cy + PLATE_H / 2
+    bot = cy - PLATE_H / 2
     return [[(x + cx, y + cy) for x, y in rrect(PLATE_W + 2 * grow, PLATE_H + 2 * grow, PLATE_R + grow)],
-            [(kx - kw / 2 - grow, cy), (kx + kw / 2 + grow, cy), (kx + kw / 2 + grow, top + kh + grow), (kx - kw / 2 - grow, top + kh + grow)]]
+            [(kx - kw / 2 - grow, bot - kh - grow), (kx + kw / 2 + grow, bot - kh - grow), (kx + kw / 2 + grow, bot + 1.0), (kx - kw / 2 - grow, bot + 1.0)]]
+
+
+def insert_body(name, outline):
+    """Flange on the bed (the back), the face standing on it. `outline(grow)` gives the loops."""
+    g = FLANGE - FLANGE_FIT
+    parts = [loft(name, [(o_in, 0), (o, 0.3), (o, FLANGE_T)])                    # 0.3 chamfer on the bed edge
+             for o_in, o in zip(outline(g - 0.3), outline(g))]
+    parts += [prism("face", o, FLANGE_T - 0.01, BADGE_T) for o in outline(-BADGE_FIT)]
+    return boolean(parts[0], parts[1:], "UNION")
 
 
 def build_plate():
-    body, key = plate_outline(-BADGE_FIT)
-    plate = boolean(prism("plate", body, 0, BADGE_T), [prism("key", key, 0, BADGE_T)], "UNION")
+    plate = insert_body("plate", plate_outline)
     cut, keep = wordmark(PLATE_C[1], BADGE_T, 46.0, BADGE_ART)
     boolean(plate, cut, "DIFFERENCE")
     return boolean(plate, keep, "UNION")           # the insides of o and g, standing on solid plastic here
 
 
 def rib(px, py, ux, uy, zc):
-    """Crush rib on a pocket wall at (px, py), pointing into the pocket along (ux, uy)."""
+    """Crush rib on a window wall at (px, py), pointing into the window along (ux, uy). It stops short
+    of both ends of the wall: the insert lines up in the window before it meets the ribs, and no rib
+    shows on the outer face."""
     w, vx, vy = 0.4, -uy, ux
-    a, b = -0.5, 0.18                               # from inside the wall to 0.18 mm proud of it
+    a, b = -0.5, RIB_PROUD                          # from inside the wall to proud of it
     return prism("rib", [(px + ux * a - vx * w, py + uy * a - vy * w), (px + ux * b - vx * w, py + uy * b - vy * w),
                          (px + ux * b + vx * w, py + uy * b + vy * w), (px + ux * a + vx * w, py + uy * a + vy * w)],
-                 zc - BADGE_T - 0.01, zc - 0.3)
+                 zc - 1.0, zc - 0.3)
 
 
 def badge_outline(grow=0.0):
@@ -303,15 +319,12 @@ def badge_outline(grow=0.0):
     kw, kh = BADGE_KEY
     y0 = cy - BADGE_R - kh - grow
     return [circle(cx, cy, BADGE_R + grow, 128),
-            [(cx - kw / 2 - grow, y0), (cx + kw / 2 + grow, y0), (cx + kw / 2 + grow, cy), (cx - kw / 2 - grow, cy)]]
+            [(cx - kw / 2 - grow, y0), (cx + kw / 2 + grow, y0), (cx + kw / 2 + grow, cy - BADGE_R + 1.5), (cx - kw / 2 - grow, cy - BADGE_R + 1.5)]]
 
 
 def build_badge():
     cx, cy = BADGE_C
-    disc, key = badge_outline(-BADGE_FIT)
-    badge = boolean(loft("badge", [([(cx + (x - cx) * (BADGE_R - 0.3) / BADGE_R, cy + (y - cy) * (BADGE_R - 0.3) / BADGE_R) for x, y in disc], 0),
-                                   (disc, 0.3), (disc, BADGE_T)]),                # 0.3 chamfer on the bed edge leads it into the pocket
-                    [prism("key", key, 0, BADGE_T)], "UNION")
+    badge = insert_body("badge", badge_outline)
     zc, d = BADGE_T, 2 * BADGE_ART
     cut = bold_text("OSSTempo", SCRIPT_FONT, 36.0, cx, cy + 3.5, zc, d, 0.18)
     cut += bold_text("1", NUMBER_FONT, 3.2, cx, cy - 7.5, zc, d, 0.15)
@@ -343,17 +356,18 @@ def build_art():
                 if abs(x) > X_OUT - 6 and abs(y) > Y_OUT - 6: continue            # the rounded corners
                 cut.append(dimple(x, y, zc))
         return cut, keep
-    # A: two pockets, for the golf-ball badge and the oss/golf nameplate, each with crush ribs so the
-    # part presses in and stays.
-    cut = [prism("pocket", o, zc - BADGE_T, zc + 1) for o in badge_outline() + plate_outline()]
+    # A: two windows through the roof, for the golf-ball badge and the oss/golf nameplate, each with a
+    # counterbore on the inside for the insert's flange and crush ribs on the window wall.
+    cut = [prism("window", o, Z_CEIL - 0.5, zc + 1) for o in badge_outline() + plate_outline()]
+    cut += [prism("counterbore", o, Z_CEIL - 0.5, Z_CEIL + FLANGE_T) for o in badge_outline(FLANGE) + plate_outline(FLANGE)]
     keep = []
     cx, cy = BADGE_C
-    for deg in (30, 90, 150, 210, 330):                    # none at 270: that is the key tab
+    for deg in (0, 45, 90, 135, 180, 225, 315):            # none at 270: that is the key tab
         ux, uy = math.cos(math.radians(deg)), math.sin(math.radians(deg))
         keep.append(rib(cx + ux * BADGE_R, cy + uy * BADGE_R, -ux, -uy, zc))
     px, py = PLATE_C
-    for x in (0.0, 15.0): keep.append(rib(px + x, py + PLATE_H / 2, 0, -1, zc))
-    for x in (-15.0, 0.0, 15.0): keep.append(rib(px + x, py - PLATE_H / 2, 0, 1, zc))
+    for x in (-15.0, 0.0, 15.0): keep.append(rib(px + x, py + PLATE_H / 2, 0, -1, zc))
+    for x in (-15.0, 15.0): keep.append(rib(px + x, py - PLATE_H / 2, 0, 1, zc))
     return cut, keep
 
 

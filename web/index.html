@@ -20,6 +20,7 @@
     --green:     #45dd8b;   /* ball / impact */
     --amber:     #ffb24d;   /* top of backswing */
     --red:       #ff5d4a;   /* full-swing extent */
+    --purple:    #b57bff;   /* full-swing aiming dot */
     --green-dim: #1d4a33;
     --shadow:    0 18px 50px -24px rgba(0,0,0,.85);
     --r:         18px;
@@ -49,7 +50,7 @@
 
   /* ---------- header ---------- */
   header {
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
     margin-bottom: 22px; animation: rise .6s both;
   }
   .brand { display: flex; align-items: baseline; gap: 10px; }
@@ -74,6 +75,19 @@
   .conn-btn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bg); }
   .conn-btn.connected .dot { background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 2s infinite; }
   .conn-btn.busy { opacity: .6; pointer-events: none; }
+  [hidden] { display: none !important; }
+  .conn-state { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-left: auto; }
+  .conn-actions { display: flex; gap: 6px; }
+  .conn-chip { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-radius: 999px; font-size: 13px;
+    background: var(--surface2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+  .conn-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 2s infinite; }
+  .disc-btn { font: inherit; font-size: 12px; padding: 6px 11px; white-space: nowrap; border-radius: 999px; cursor: pointer;
+    background: none; color: var(--muted); border: 1px solid var(--line); transition: all .16s; }
+  .disc-btn:hover { color: var(--text); border-color: var(--faint); }
+  .disc-btn:disabled { opacity: .45; cursor: default; }
+  .add-btn { display: flex; align-items: center; gap: 6px; color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, transparent); }
+  .add-btn:hover { color: var(--green); border-color: var(--green); }
+  .conn-chip.busy .dot { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
 
   @keyframes pulse { 0%,100%{ opacity:1 } 50%{ opacity:.35 } }
 
@@ -112,9 +126,29 @@
   .runbar button.active { background: var(--green); color: var(--bg); border-color: var(--green); box-shadow: 0 8px 24px -12px var(--green); }
   .runbar button.active.prev { background: var(--amber); border-color: var(--amber); box-shadow: 0 8px 24px -12px var(--amber); }
 
+  /* ---------- power: off/on and the auto-off timer ---------- */
+  .power { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; animation: rise .6s .12s both; }
+  .power button, .power input {
+    font-family: inherit; font-weight: 600; font-size: 13px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px;
+  }
+  .power button { cursor: pointer; transition: all .16s; }
+  .power button:hover { border-color: var(--faint); color: var(--text); }
+  .power button.active { background: var(--amber); color: var(--bg); border-color: var(--amber); }
+  .power button:disabled, .power input:disabled { opacity: .45; cursor: default; }
+  .power-btn { display: flex; align-items: center; gap: 7px; }
+  .power-btn.is-off { background: var(--surface2); color: var(--text); border-color: var(--faint); }
+  .power .timer-label { font-size: 12px; color: var(--faint); margin-left: 6px; }
+  .power .timer-label b { color: var(--amber); font-family: "DM Mono", monospace; font-weight: 500; }
+  .power input { width: 62px; color: var(--text); }
+  .putt-len { margin: 14px 0 0; animation: none; }
+  .putt-len .timer-label { margin-left: 0; }
+  .putt-len .putt-hint { flex-basis: 100%; font-size: 11px; color: var(--faint); }
+  body.full .putt-len { display: none; }
+
   /* ---------- mode toggle ---------- */
   .mode {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px;
     background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
     margin-bottom: 16px; position: relative; animation: rise .6s .14s both;
   }
@@ -127,11 +161,66 @@
   .mode button.on { color: var(--text); }
   .mode button.on .sub { color: var(--green); }
   .mode-glider {
-    position: absolute; top: 4px; left: 4px; bottom: 4px; width: calc(50% - 4px);
+    position: absolute; top: 4px; left: 4px; bottom: 4px; width: calc((100% - 16px) / 3);
     background: var(--surface2); border: 1px solid var(--line); border-radius: 10px;
     transition: transform .28s cubic-bezier(.5,.05,.2,1); z-index: 0;
   }
-  body.full .mode-glider { transform: translateX(100%); }
+  body.full .mode-glider { transform: translateX(calc(100% + 4px)); }
+  body.training .mode-glider { transform: translateX(calc(200% + 8px)); }
+
+  /* ---------- training drills (putt mode only) ---------- */
+  /* The Training view puts `training` on <body>. Never `train`: that is this card's class, and
+     `.train { display: none }` would then hide the whole page. */
+  .train { display: none; }
+  body.training .train { display: block; }
+  body.training .reach-card { display: none; }      /* each putt of a drill sets the reach itself */
+  .train select, .train input[type=number], .train input[type=text] {
+    font-family: inherit; font-weight: 600; font-size: 13px; color: var(--text); min-width: 0;
+    background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px;
+  }
+  .train-btn {
+    font-family: inherit; font-weight: 600; font-size: 13px; color: var(--muted); white-space: nowrap;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; cursor: pointer; transition: all .16s;
+  }
+  .train-btn:hover { border-color: var(--faint); color: var(--text); }
+  .train-btn:disabled { opacity: .45; cursor: default; }
+  .train-btn.go { background: var(--green); color: var(--bg); border-color: var(--green); box-shadow: 0 8px 24px -12px var(--green); }
+  .train-btn.go:hover { filter: brightness(1.08); }
+  .train-pick { display: flex; gap: 8px; }
+  .train-pick select { flex: 1; }
+  .train-sum { font-size: 12px; color: var(--muted); margin: 10px 2px 0; line-height: 1.5; }
+  .train-sum b { color: var(--text); font-weight: 600; }
+  details.train-edit { margin-top: 12px; border-top: 1px solid var(--line); }
+  details.train-edit summary {
+    list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted);
+    padding: 12px 2px 4px; display: flex; justify-content: space-between; align-items: center;
+  }
+  details.train-edit summary::-webkit-details-marker { display: none; }
+  details.train-edit summary .chev { transition: transform .25s; color: var(--faint); }
+  details.train-edit[open] summary { color: var(--text); }
+  details.train-edit[open] summary .chev { transform: rotate(180deg); }
+  .sets { margin: 10px 0 8px; }
+  .set-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; color: var(--muted); }
+  .set-row .n { width: 18px; font-family: "DM Mono", monospace; color: var(--faint); font-size: 11px; }
+  .set-row input[type=number] { width: 68px; }
+  .set-row .grow { flex: 1; }
+  .set-row .train-btn { padding: 7px 9px; font-size: 12px; }
+  .train-field { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+  .train-field .name { font-size: 13.5px; font-weight: 600; }
+  .train-field .hint { color: var(--faint); font-weight: 500; font-size: 11.5px; }
+  .train-field input[type=number] { width: 68px; }
+  .train-field input[type=text] { flex: 1; }
+  .train .tgl { margin: 14px 0; }
+  .train-now { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .train-ft { font-family: "Instrument Serif", serif; font-size: 68px; line-height: .85; transition: color .3s; }
+  .train-ft small { font-size: 16px; color: var(--muted); font-family: "DM Mono", monospace; }
+  .train-now.moving .train-ft { color: var(--amber); animation: pulse 1.6s infinite; }
+  .train-where { text-align: right; font-family: "DM Mono", monospace; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .train-where b { color: var(--text); font-weight: 500; font-size: 14px; }
+  .train-bar { height: 6px; border-radius: 999px; background: var(--surface2); margin: 16px 0 10px; overflow: hidden; }
+  .train-bar i { display: block; height: 100%; width: 0; background: var(--green); border-radius: inherit; transition: width .4s; }
+  .train-status { font-family: "DM Mono", monospace; font-size: 12.5px; color: var(--amber); min-height: 18px; margin-bottom: 14px; }
+  .train-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
   /* ---------- control cards ---------- */
   .card {
@@ -168,6 +257,10 @@
   .section-label {
     font-size: 11px; text-transform: uppercase; letter-spacing: .2em; color: var(--faint);
     font-weight: 700; margin: 0 4px 10px;
+  }
+  .ctl select {
+    font-family: inherit; font-weight: 600; font-size: 13px; color: var(--text); width: 100%;
+    background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; margin-top: 10px;
   }
   .full-only { display: none; }
   body.full .full-only { display: block; }
@@ -210,6 +303,14 @@
       <span class="tag">Trainer</span>
     </div>
     <button id="connBtn" class="conn-btn"><span class="dot"></span><span id="connLabel">Connect</span></button>
+    <div id="connState" class="conn-state" hidden>
+      <span class="conn-chip" id="connChip"><span class="dot"></span><span id="connCount">1 stick connected</span></span>
+      <div class="conn-actions">
+        <button id="syncBtn" class="disc-btn add-btn" title="Pair a second stick so both run the same stroke in step"><span class="ic">+</span>Add stick</button>
+        <button id="syncEnd" class="disc-btn" hidden title="Split the set back into separate sticks">Unsync</button>
+        <button id="discBtn" class="disc-btn">Disconnect</button>
+      </div>
+    </div>
   </header>
 
   <!-- hero strip -->
@@ -223,6 +324,7 @@
       <span><i style="background:var(--green)"></i>ball / impact</span>
       <span><i style="background:var(--amber)"></i>backswing top</span>
       <span class="ld"><i style="background:var(--red)"></i>full extent</span>
+      <span class="ld"><i style="background:var(--purple)"></i>aiming dot</span>
     </div>
   </div>
 
@@ -234,15 +336,84 @@
     <button data-run="2"><span class="ic">↻</span>Once</button>
   </div>
 
+  <!-- power: off/on, and an optional auto-off timer kept on the stick -->
+  <div class="power" id="power">
+    <button id="powerBtn" class="power-btn"><span class="ic">⏻</span><span id="powerLabel">Turn off</span></button>
+    <span class="timer-label" id="timerLabel">Auto-off</span>
+    <button data-min="5">5</button><button data-min="10">10</button><button data-min="15">15</button>
+    <button data-min="25">25</button><button data-min="30">30</button>
+    <input id="timerMin" type="number" min="1" max="600" inputmode="numeric" placeholder="min" aria-label="Auto-off after this many minutes">
+    <button id="timerSet">Set</button>
+  </div>
+
   <!-- mode -->
   <div class="mode" id="mode">
     <div class="mode-glider"></div>
-    <button data-mode="0" class="on">Putt<span class="sub">2:1</span></button>
-    <button data-mode="1">Full swing<span class="sub">arc</span></button>
+    <button data-view="putt" class="on">Putt<span class="sub">2:1</span></button>
+    <button data-view="full">Full swing<span class="sub">arc</span></button>
+    <button data-view="train">Training<span class="sub">drills</span></button>
+  </div>
+
+  <!-- Training tab: a drill of putts at set distances, one stroke per putt (the stick in putt mode) -->
+  <div class="card train" id="train">
+    <div class="section-label">Drill</div>
+    <div id="trainSetup">
+      <div class="train-pick">
+        <select id="drillPick" aria-label="Drill"></select>
+        <button id="drillStart" class="train-btn go">▶ Start drill</button>
+      </div>
+      <p class="train-sum" id="drillSum"></p>
+      <details class="train-edit" id="drillEdit">
+        <summary>Edit drill <span class="chev">▾</span></summary>
+        <div class="sets" id="drillSets"></div>
+        <button id="setAdd" class="train-btn">+ Add distance</button>
+        <div class="train-field">
+          <span class="name">Rounds</span>
+          <input id="drillRounds" type="number" min="1" max="20" inputmode="numeric" aria-label="Rounds">
+          <span class="hint">play the whole list this many times</span>
+        </div>
+        <label class="tgl">
+          <input type="checkbox" id="drillShuffle" />
+          <span class="name">Shuffle<span class="hint">mix each round's putts into a random order, more like the course</span></span>
+        </label>
+        <div class="train-field">
+          <span class="name">At a new distance</span>
+          <select id="drillBreak" aria-label="Extra time to move at a new distance">
+            <option value="0">Go straight on (Rest gap only)</option>
+            <option value="5">Allow 5 s more to move</option>
+            <option value="10">Allow 10 s more to move</option>
+            <option value="20">Allow 20 s more to move</option>
+            <option value="30">Allow 30 s more to move</option>
+          </select>
+        </div>
+        <label class="tgl">
+          <input type="checkbox" id="drillSay" />
+          <span class="name">Call out distances<span class="hint">this device says each new distance aloud, so you need not look</span></span>
+        </label>
+        <div class="train-field">
+          <input id="drillName" type="text" maxlength="40" placeholder="Drill name" aria-label="Drill name">
+          <button id="drillSave" class="train-btn">Save</button>
+          <button id="drillDel" class="train-btn">Delete</button>
+        </div>
+      </details>
+    </div>
+    <div id="trainRun" hidden>
+      <div class="train-now" id="runNow">
+        <div class="train-ft"><span id="runFt">3</span><small> ft</small></div>
+        <div class="train-where"><b id="runPutt">Putt 1 of 10</b><br><span id="runSet">Set 1 of 4</span></div>
+      </div>
+      <div class="train-bar"><i id="runBar"></i></div>
+      <p class="train-status" id="runStatus"></p>
+      <div class="train-actions">
+        <button id="runPause" class="train-btn">Pause</button>
+        <button id="runSkip" class="train-btn">Skip putt</button>
+        <button id="runEnd" class="train-btn">End drill</button>
+      </div>
+    </div>
   </div>
 
   <!-- primary: backswing point -->
-  <div class="card">
+  <div class="card reach-card">
     <div class="section-label">Backswing point — drag the amber dot above</div>
     <div class="ctl">
       <div class="ctl-head">
@@ -250,6 +421,15 @@
         <span class="val"><span id="reachLed">23</span><span class="u"> led ·</span> <span id="reachCm">16.0</span><span class="u"> cm</span></span>
       </div>
       <input type="range" id="reach" class="accent-amber" min="1" max="71" value="23" />
+    </div>
+    <!-- putt length: sets the backswing for a putt of this many feet (putt mode only) -->
+    <div class="power putt-len" id="puttLen">
+      <span class="timer-label">Putt length</span>
+      <button data-ft="5">5 ft</button><button data-ft="10">10 ft</button><button data-ft="15">15 ft</button>
+      <button data-ft="20">20 ft</button><button data-ft="30">30 ft</button>
+      <input id="puttFt" type="number" min="1" max="60" step="0.5" inputmode="decimal" placeholder="ft" aria-label="Putt length in feet">
+      <button id="puttSet">Set</button>
+      <span class="hint putt-hint">A starting backswing for a medium-speed green at this tempo. Adjust Reach to taste.</span>
     </div>
   </div>
 
@@ -276,13 +456,27 @@
         <span class="name">On<span class="hint">its time follows from the downswing, so there is nothing to set</span></span>
       </label>
       <label class="tgl">
-        <input type="checkbox" id="through" checked />
-        <span class="name">Constant speed<span class="hint">on: holds impact speed to the finish &mdash; off: pendulum, slows to a stop at the finish. Same stroke up to impact either way</span></span>
+        <input type="checkbox" id="through" />
+        <span class="name">Constant speed<span class="hint">off: the downswing mirrored, slowing to a stop at the finish in the same time as the downswing &mdash; on: holds impact speed, so it finishes sooner. Same stroke up to impact either way</span></span>
       </label>
     </div>
     <div class="ctl full-only">
       <div class="ctl-head"><span class="name">Top pause<span class="hint">transition</span></span><span class="val"><span id="topVal">150</span><span class="u"> ms</span></span></div>
       <input type="range" id="top" min="0" max="2000" step="10" value="150" />
+    </div>
+    <div class="ctl full-only">
+      <div class="ctl-head"><span class="name">Aiming dot<span class="hint">purple, stays lit until the next rep</span></span><span class="val"><span class="u">LED </span><span id="aimPosVal">70</span></span></div>
+      <label class="tgl">
+        <input type="checkbox" id="aimOn" />
+        <span class="name">Show it<span class="hint">a second target on the strip, for example where your weight or the club should be</span></span>
+      </label>
+      <input type="range" id="aimPos" min="1" max="142" step="1" value="70" aria-label="Aiming dot position" />
+      <select id="aimWhen" aria-label="When the aiming dot lights">
+        <option value="0">Lights at address</option>
+        <option value="1">Lights at the top of the backswing</option>
+        <option value="2">Lights as the downswing starts</option>
+        <option value="3">Lights at impact</option>
+      </select>
     </div>
   </div>
 
@@ -307,6 +501,10 @@
       <div class="ctl">
         <div class="ctl-head"><span class="name">Get-ready</span><span class="val"><span id="readyVal">1000</span><span class="u"> ms</span></span></div>
         <input type="range" id="ready" min="0" max="4000" step="50" value="1000" />
+        <label class="tgl">
+          <input type="checkbox" id="rolling" />
+          <span class="name">Rolling start<span class="hint">the light rolls in from the target side and straight through the green dot without stopping, so you can see it coming and pick it up on the way back</span></span>
+        </label>
       </div>
       <div class="ctl">
         <div class="ctl-head"><span class="name">Finish hold</span><span class="val"><span id="holdVal">600</span><span class="u"> ms</span></span></div>
@@ -340,10 +538,16 @@ const CH = {
   back:  U("0002"), down: U("0003"), reach: U("0004"), bri: U("0005"), control: U("0006"),
   ready: U("0007"), hold: U("0008"), rest: U("0009"), mode: U("000a"), top: U("000b"),
   release: U("000c"), follow: U("000d"), flip: U("0014"), tail: U("0015"), through: U("0016"),
+  offTimer: U("0017"), start: U("0018"),
+  aimOn: U("000f"), aimPos: U("0010"), aimWhen: U("0011"),     // full-swing purple aiming dot (per-mode)
 };
+// Multi-stick sync. Not tunables, so they stay out of CH: …0012 is the leader's follower list
+// (read + notify), …0013 takes the session commands (1 lead, 2 follow, 3 disband, 5 reverse the followers).
+const CH_FOLLOWERS = U("0012"), CH_SESSION = U("0013");
+const SYNC_RADIO_CHANNEL = 6;
 // Characteristics a stick may legitimately not have, so older firmware still connects. Mirrors
 // Param.optionalParams in the iOS app.
-const OPTIONAL_CH = new Set([CH.flip, CH.tail, CH.through]);
+const OPTIONAL_CH = new Set([CH.flip, CH.tail, CH.through, CH.offTimer, CH.start, CH.aimOn, CH.aimPos, CH.aimWhen]);
 // What "follow-through on" writes to …000d. The firmware only tests it for non-zero; the mode's
 // default is used so a stick on firmware that still reads it as a time gets a sensible one.
 const FOLLOW_ON = { 0: 350, 1: 300 };
@@ -355,15 +559,24 @@ const CM_PER_LED = 100 / NUM;          // 144 LEDs / 1 m
 /* ====================== State ====================== */
 // Web app is source of truth for the session. Per-mode profiles + shared globals.
 const profiles = {
-  0: { back: 650, down: 325, reach: 23, top: 0,   release: 0,  follow: 350 },   // putt: 2:1 at the tour-average backswing
-  1: { back: 900, down: 300, reach: 60, top: 150, release: 55, follow: 300 },   // full: moderate lag
+  0: { back: 650, down: 325, reach: 23, top: 0,   release: 0,  follow: 350, aimOn: 0, aimPos: 70, aimWhen: 1 },   // putt: 2:1 at the tour-average backswing
+  1: { back: 900, down: 300, reach: 60, top: 150, release: 55, follow: 300, aimOn: 0, aimPos: 70, aimWhen: 1 },   // full: moderate lag
 };
-const globals = { bri: 40, ready: 1000, hold: 600, rest: 3000, flip: 0, tail: 0, through: 1 };   // through: 0 pendulum / 1 constant
+const globals = { bri: 40, ready: 1000, hold: 600, rest: 3000, flip: 1, tail: 0, through: 0, rolling: 0 };   // through: 0 pendulum / 1 constant
+let rollingSupported = true;   // cleared when a connected stick has no …0018
 let throughSupported = true;   // cleared when a connected stick has no …0016
 let flipSupported = true;      // cleared when a connected stick has no …0014
 let tailSupported = true;      // cleared when a connected stick has no …0015
 let mode = 0;          // 0 putt, 1 full
-let runState = 1;      // 0 idle, 1 loop, 2 single, 3 preview  (animate locally by default)
+// Declared up here because the boot code below (setRun, setMode) reads `connected` before the
+// BLE section runs; a `let` further down would still be uninitialised at that point.
+let device = null, server = null, chars = {}, connected = false;
+let runState = 1;      // 0 idle, 1 loop, 2 single, 3 preview, 4 off  (animate locally by default)
+const OFF = 4;
+let lastOnState = 1;   // what "Turn on" goes back to
+let timerSupported = true;     // cleared when a connected stick has no …0017
+let timerEndsAt = null;        // local clock time the stick's auto-off timer fires, or null
+let controlNotifies = false;   // the connected stick pushes …0006 changes (a single ending, the timer's off)
 const P = () => profiles[mode];
 
 /* ====================== Easing (mirrors firmware) ====================== */
@@ -372,7 +585,7 @@ const easeOut   = p => Math.sin(p * Math.PI / 2);
 // drop-to-impact: free pendulum (rel 0) -> late lag release (rel 1)
 const dropEase  = (ph, rel) => { const pend = 1 - Math.cos(ph * Math.PI / 2); return pend + (ph*ph*ph*ph - pend) * rel; };
 
-// Follow-through holds the comet's impact speed to the finish (firmware followDurMs): its time
+// Follow-through always leaves the ball at impact speed (firmware followDurMs), and its time
 // comes from the downswing leg that arrives at impact, and the "follow" setting is only on
 // (non-zero) / off (0). `downSeg` is the whole downswing for a putt, the last leg for a full swing.
 // Putt up to impact: Grober's resonant pendulum (arXiv:0903.1762), X(th) = sin th - sin(2th)/2.
@@ -384,13 +597,14 @@ const puttDownEase = (ph, r) => {
   const pend = 1 - groberX(GROBER_TOP + ph * (Math.PI - GROBER_TOP)) / GROBER_AMP;
   return pend + (ph ** 4 - pend) * r;
 };
-// Through-swing style (…0016): pendulum slows to rest (a quarter sine, pi/2 times as long), constant holds speed.
-const throughEase = ph => globals.through ? ph : Math.sin(ph * Math.PI / 2);
+// Through-swing style (…0016): pendulum mirrors the downswing and takes the same time; constant holds impact speed.
+// Pendulum: the downswing's last leg (ease `downEase`) played backwards. Constant: a straight line.
+const throughEase = downEase => ph => globals.through ? ph : 1 - downEase(1 - ph);
 function followDurMs(p, downSeg) {
   if (!p.follow) return 0;
   const base = mode === 0 ? GROBER_IMPACT_SLOPE : Math.PI / 2;
-  const stretch = globals.through ? 1 : Math.PI / 2;
-  return Math.max(1, Math.floor(downSeg / (base + (4 - base) * (p.release / 100)) * stretch));
+  if (!globals.through) return Math.max(1, Math.floor(downSeg));        // mirrored: the same time
+  return Math.max(1, Math.floor(downSeg / (base + (4 - base) * (p.release / 100))));
 }
 // The downswing leg that arrives at impact, in ms, for the active mode.
 function impactLegMs(p) {
@@ -406,15 +620,26 @@ function buildTimeline() {
   const G = (c) => ({ green: "--green", amber: "--amber", red: "--red" }[c]);
   const MB = { i: Math.round(CENTER), c: G("green") };       // ball
   const followDur = (downSeg) => followDurMs(p, downSeg);
+  // Rolling start (firmware leadInMs / rollEase): the comet comes in from `dist` away on the target
+  // side at a steady speed, taking as long as the backswing's first leg (`leg`), and rolls through
+  // the ball with no pause. That leg then starts at the approach speed instead of from rest.
+  const rollEase = ph => ph + ph * ph - ph * ph * ph;
+  const firstLeg = ease => globals.rolling ? rollEase : ease;
+  const withLeadIn = (aim, leg, dist) => {
+    const lead = globals.rolling ? Math.min(Math.floor(leg), aim.dur) : 0;
+    if (!lead) return [aim];
+    return [{ ...aim, dur: aim.dur - lead },
+            { dur: lead, pos: ph => CENTER - dist * (lead * (1 - ph) / leg), marks: aim.marks, label: "rolling in" }];
+  };
   if (mode === 0) {
     const top = CENTER + amp;
     const MT = { i: Math.round(top), c: G("amber") };
     return [
       { dur: globals.ready, pos: () => null, marks: [MB],     label: "set up" },
-      { dur: globals.ready, pos: () => null, marks: [MB, MT], label: "aim" },
-      { dur: p.back, pos: ph => CENTER + amp * puttBackEase(ph), marks: [MB, MT], label: "backswing" },
+      ...withLeadIn({ dur: globals.ready, pos: () => null, marks: [MB, MT], label: "aim" }, p.back, amp),
+      { dur: p.back, pos: ph => CENTER + amp * firstLeg(puttBackEase)(ph), marks: [MB, MT], label: "backswing" },
       { dur: p.down,   pos: ph => CENTER + amp * (1 - puttDownEase(ph, rel)), marks: [MB], label: "impact" },
-      { dur: followDur(p.down), pos: ph => CENTER - amp * throughEase(ph), marks: [MB], label: "follow" },
+      { dur: followDur(p.down), pos: ph => CENTER - amp * throughEase(x => puttDownEase(x, rel))(ph), marks: [MB], label: "follow" },
       { dur: globals.hold, pos: () => p.follow ? CENTER - amp : CENTER, marks: [MB], label: "finish" },
       { dur: globals.rest, pos: () => null, marks: [MB, MT], label: "rest" },
     ];
@@ -428,18 +653,26 @@ function buildTimeline() {
   const MA = { i: Math.round(backAmber), c: G("amber") };
   const R1 = { i: backRed, c: G("red") }, R0 = { i: folRed, c: G("red") };
   const ALL = [MB, R1, R0, MA];   // amber last so it stays visible if it coincides with a red at max reach
-  return [
+  // Purple aiming dot (firmware aim2LitAt): lights at its chosen moment and stays to the end of the rep.
+  const AIM = { i: Math.max(1, Math.min(NUM - 2, p.aimPos)), c: "--purple" };
+  const litFrom = ["takeaway", "transition", "drop", "follow"][p.aimWhen] || "transition";
+  let lit = false;
+  const withAim = segs => !p.aimOn ? segs : segs.map(sg => {
+    if (sg.label === litFrom) lit = true;
+    return lit ? { ...sg, marks: [...sg.marks, AIM] } : sg;       // through the rest gap too, as on the stick
+  });
+  return withAim([
     { dur: globals.ready, pos: () => null, marks: [MB],  label: "set up" },
-    { dur: globals.ready, pos: () => null, marks: ALL,   label: "aim" },
-    { dur: bOut,  pos: lerp(CENTER, backRed, easeInOut),    marks: ALL, label: "takeaway" },
+    ...withLeadIn({ dur: globals.ready, pos: () => null, marks: ALL, label: "aim" }, bOut, backRed - CENTER),
+    { dur: bOut,  pos: lerp(CENTER, backRed, firstLeg(easeInOut)), marks: ALL, label: "takeaway" },
     { dur: bIn,   pos: lerp(backRed, backAmber, easeInOut), marks: ALL, label: "to top" },
     { dur: p.top, pos: () => backAmber, marks: ALL, label: "transition" },
     { dur: dBack, pos: lerp(backAmber, backRed, easeInOut), marks: ALL, label: "drop" },
     { dur: dDown, pos: ph => backRed + (CENTER - backRed) * dropEase(ph, rel), marks: ALL, label: "impact" },
-    { dur: followDur(dDown), pos: lerp(CENTER, folRed, throughEase), marks: ALL, label: "follow" },
+    { dur: followDur(dDown), pos: lerp(CENTER, folRed, throughEase(x => dropEase(x, rel))), marks: ALL, label: "follow" },
     { dur: globals.hold, pos: () => p.follow ? folRed : CENTER, marks: ALL, label: "finish" },
     { dur: globals.rest, pos: () => null, marks: ALL, label: "rest" },
-  ];
+  ]);
 }
 
 /* ====================== Canvas strip ====================== */
@@ -456,7 +689,9 @@ function fitCanvas() {
 // The drawn strip is a picture of the stick, so it mirrors when the stick is reversed. These two
 // are an exact inverse pair and must stay that way: the canvas drag reads a position back through
 // xToLed, so mirroring only ledX would send every drag to its mirror index.
-const flipIdx = i => (globals.flip ? (NUM - 1 - i) : i);
+// flip = 1 is how a generic ESP32 stick ships, so that is the picture's upright view (backswing to
+// the right); flip = 0 draws it mirrored.
+const flipIdx = i => (globals.flip === 1 ? i : (NUM - 1 - i));
 const ledX = i => padX + (flipIdx(i) / (NUM - 1)) * (cssW - 2 * padX);
 const stripY = () => cssH * 0.5;
 const xToLed = x => flipIdx(Math.round(((x - padX) / (cssW - 2 * padX)) * (NUM - 1)));
@@ -531,13 +766,23 @@ let timeline = buildTimeline();
 let total = 0, t0 = performance.now();
 function rebuild() { timeline = buildTimeline(); total = timeline.reduce((s, x) => s + x.dur, 0); }
 rebuild();
+// One stroke without the rest gap (always the timeline's last segment): what a single (control 2) plays.
+const strokeMs = () => total - globals.rest;
 
 let lastPos = null;
 function frame(now) {
   let state;
   if (runState === 3) {                       // preview: static dots, draggable amber
-    state = { pos: null, vel: 0, marks: buildTimeline()[1].marks, label: "set point" };
+    const p = P(), marks = [...buildTimeline()[1].marks];     // the stick's dot map shows the aiming dot too
+    if (mode === 1 && p.aimOn) marks.push({ i: Math.max(1, Math.min(NUM - 2, p.aimPos)), c: "--purple" });
+    state = { pos: null, vel: 0, marks, label: "set point" };
+  } else if (runState === OFF) {              // off: dark strip
+    state = { pos: null, vel: 0, marks: [], label: "off" };
   } else if (runState === 0) {                // idle: dim ball
+    state = { pos: null, vel: 0, marks: [{ i: Math.round(CENTER), c: "--green-dim" }], label: "idle" };
+  } else if (runState === 2 && now - t0 >= strokeMs()) {    // single stroke over: idle, as the stick goes
+    // A stick that notifies says when its stroke ends; with none to ask, the page's own clock decides.
+    if (!connected || !controlNotifies) strokeEnded();
     state = { pos: null, vel: 0, marks: [{ i: Math.round(CENTER), c: "--green-dim" }], label: "idle" };
   } else {                                     // loop / single: animate
     let t = ((now - t0) % total + total) % total;
@@ -577,10 +822,15 @@ function refreshReadouts() {
   $("back").value = p.back; $("down").value = p.down; $("top").value = p.top; $("rel").value = p.release;
   $("follow").checked = p.follow !== 0;
   $("through").checked = globals.through !== 0;
+  $("rolling").checked = globals.rolling !== 0;
+  $("aimOn").checked = p.aimOn !== 0; $("aimPos").value = p.aimPos; $("aimWhen").value = p.aimWhen;
+  $("aimPosVal").textContent = p.aimPos;
   $("tail").value = globals.tail;
   $("reach").value = p.reach; $("bri").value = globals.bri;
+  showPuttPicks();
   $("ready").value = globals.ready; $("hold").value = globals.hold; $("rest").value = globals.rest;
   rebuild();
+  showDrillSum();                       // its time estimate follows the tempo
 }
 
 // Each slider -> state + throttled BLE write
@@ -620,6 +870,16 @@ $("follow").addEventListener("change", () => {
   queueWrite(CH.follow, P().follow, true);
 });
 
+bindParam("aimPos", "p", "aimPos", CH.aimPos, false);
+$("aimOn").addEventListener("change", () => { P().aimOn = $("aimOn").checked ? 1 : 0; refreshReadouts(); queueWrite(CH.aimOn, P().aimOn, false); });
+$("aimWhen").addEventListener("change", () => { P().aimWhen = +$("aimWhen").value; refreshReadouts(); queueWrite(CH.aimWhen, P().aimWhen, false); });
+
+$("rolling").addEventListener("change", () => {
+  globals.rolling = $("rolling").checked ? 1 : 0;
+  refreshReadouts();
+  queueWrite(CH.start, globals.rolling, false);
+});
+
 $("through").addEventListener("change", () => {
   globals.through = $("through").checked ? 1 : 0;
   refreshReadouts();
@@ -632,26 +892,473 @@ $("flip").addEventListener("change", () => {
   globals.flip = $("flip").checked ? 1 : 0;
   refreshReadouts();
   queueWrite(CH.flip, globals.flip, false);
+  reverseFollowers();                       // synced sticks turn round together
 });
 
 // dragging reach: nudge device into preview so the amber moves live
-$("reach").addEventListener("pointerdown", () => { if (connected && runState !== 1) setRun(3); });
+$("reach").addEventListener("pointerdown", () => { if (connected && runState !== 1 && runState !== OFF) setRun(3); });
 
 /* ---- run state buttons ---- */
-function setRun(v) {
+// Show a run state without telling the stick (used when the stick is the one that changed it).
+function showRun(v) {
   runState = v;
+  if (v !== OFF) lastOnState = v === 2 ? 1 : v;          // a single stroke comes back as the loop
   if (v === 1 || v === 2) { t0 = performance.now(); lastPos = null; }
   document.querySelectorAll("#runbar button").forEach(b => b.classList.toggle("active", +b.dataset.run === v));
+  $("powerBtn").classList.toggle("is-off", v === OFF);
+  $("powerLabel").textContent = v === OFF ? "Turn on" : "Turn off";
+  if (v === OFF) { showTimer(0); drillInterrupt(); }      // off, by hand or by the timer, ends the timer
+}
+function setRun(v) {
+  showRun(v);
   if (connected) queueWrite(CH.control, v, false);
 }
-document.querySelectorAll("#runbar button").forEach(b => b.addEventListener("click", () => setRun(+b.dataset.run)));
+// A single stroke has finished: the stick said so, or (with no stick to ask) the page's clock did.
+function strokeEnded() {
+  if (runState !== 2) return;
+  showRun(0);
+  drillStrokeDone();
+}
+// The stick's own changes to …0006: a single ending (→ 0) and the auto-off timer firing (→ 4).
+function onControlNotify(e) {
+  const v = e.target.value.getUint8(0);
+  if (v === 0) strokeEnded();
+  else if (v === OFF) showRun(OFF);
+}
+// Run-state taps by hand take the stick away from a drill, so the drill pauses first.
+$("powerBtn").addEventListener("click", () => { drillInterrupt(); setRun(runState === OFF ? lastOnState : OFF); });
+
+/* ---- auto-off timer: the countdown runs on the stick; this mirrors it ---- */
+function showTimer(mins) {
+  timerEndsAt = mins > 0 ? Date.now() + mins * 60000 : null;
+  document.querySelectorAll("#power button[data-min]").forEach(b => b.classList.remove("active"));
+  tickTimer();
+}
+function tickTimer() {
+  if (timerEndsAt == null) { $("timerLabel").textContent = "Auto-off"; return; }
+  const left = timerEndsAt - Date.now();
+  if (left <= 0) { showRun(OFF); return; }                // the stick has turned itself off by now
+  const m = Math.floor(left / 60000), sec = Math.floor(left % 60000 / 1000);
+  $("timerLabel").innerHTML = `Off in <b>${m}:${String(sec).padStart(2, "0")}</b>`;
+}
+setInterval(tickTimer, 1000);
+function setTimer(mins) {
+  mins = Math.max(0, Math.min(600, Math.round(mins) || 0));
+  if (runState === OFF && mins > 0) { toast("Turn the stick on before setting a timer", true); return; }
+  showTimer(mins);
+  if (connected) queueWrite(CH.offTimer, mins, true);
+}
+document.querySelectorAll("#power button[data-min]").forEach(b => b.addEventListener("click", () => {
+  const on = b.classList.contains("active");              // tapping the lit pick again cancels it
+  setTimer(on ? 0 : +b.dataset.min);
+  if (!on) b.classList.add("active");
+}));
+$("timerSet").addEventListener("click", () => { setTimer(+$("timerMin").value); $("timerMin").value = ""; });
+function setTimerEnabled(on) {
+  // Firmware without …0017 also predates off, and would read control 4 as "set point".
+  document.querySelectorAll("#power button, #timerMin").forEach(e => {
+    e.disabled = !on; e.title = on ? "" : "This stick's firmware predates off and the auto-off timer";
+  });
+}
+document.querySelectorAll("#runbar button").forEach(b => b.addEventListener("click", () => { drillInterrupt(); setRun(+b.dataset.run); }));
 setRun(1);
 
-/* ---- mode buttons ---- */
+/* ---- putt length: feet -> a suggested backswing ---- */
+// Grober's distance control (arXiv:1103.2827): a resonant stroke keeps its time and sets distance by
+// backswing length, head speed at impact = backswing / (0.62 x downswing time), and roll goes as
+// its square. The green speed and the ball-off-putter ratio are assumptions (Stimp 10, 1.6), so
+// this is a starting point. Same numbers as PuttDistance in the iOS app.
+const PUTT_FEET_MIN = 1, PUTT_FEET_MAX = 60;
+function puttReachLeds(feet, downswingMs) {
+  const ballSpeed = 1.83 * Math.sqrt(Math.max(feet, 0) / 10);            // m/s; a Stimpmeter releases at 1.83
+  const headSpeed = ballSpeed / 1.6;
+  const meters = (9 * Math.sqrt(3) / (8 * Math.PI)) * (downswingMs / 1000) * headSpeed;
+  return Math.max(1, Math.min(HALF, Math.round(meters * 100 / CM_PER_LED)));
+}
+function showPuttPicks() {
+  const p = profiles[0];
+  document.querySelectorAll("#puttLen button[data-ft]").forEach(b =>
+    b.classList.toggle("active", puttReachLeds(+b.dataset.ft, p.down) === p.reach));
+}
+function setPuttFeet(feet) {
+  if (!(feet > 0)) { toast("Enter a putt length in feet", true); return; }
+  feet = Math.max(PUTT_FEET_MIN, Math.min(PUTT_FEET_MAX, Math.round(feet * 2) / 2));   // half-foot steps
+  profiles[0].reach = puttReachLeds(feet, profiles[0].down);
+  refreshReadouts();
+  if (connected && mode === 0) queueWrite(CH.reach, profiles[0].reach, false);
+  toast(`${feet} ft putt: backswing ${(profiles[0].reach * CM_PER_LED).toFixed(1)} cm`);
+}
+document.querySelectorAll("#puttLen button[data-ft]").forEach(b => b.addEventListener("click", () => setPuttFeet(+b.dataset.ft)));
+$("puttSet").addEventListener("click", () => { setPuttFeet(+$("puttFt").value); $("puttFt").value = ""; });
+$("puttFt").addEventListener("keydown", e => { if (e.key === "Enter") $("puttSet").click(); });
+
+/* ---- training: drills of putts at set distances ---- */
+// A drill is a list of distances, each putted some number of times, and the list played `rounds`
+// times, optionally shuffled within each round. Every putt is ONE single stroke (control 2): the page
+// sets the backswing for that distance (puttReachLeds), starts the stroke, and moves on only when
+// the stick reports it finished (…0006 notifies 0), so the count follows what the stick actually
+// played. It never stops to be tapped: between putts it waits the Rest gap, plus `breakS` where the
+// distance changes so there is time to move, and meanwhile the strip shows the next putt's set point
+// (control 3). With no stick connected it runs on screen.
+const DRILL_STORE = "osstempo.training.v1";
+const DRILL_BREAKS = [0, 5, 10, 20, 30];             // extra seconds at a new distance, on top of the Rest gap
+const DRILL_MAX_SETS = 20;
+const FIRST_PUTT_MIN_MS = 5000;                       // after Start: time to put the phone down and walk to the ball
+const BUILTIN_DRILLS = [
+  { name: "Ladder: 3, 5, 10, 15 ft", rounds: 1, shuffle: false, breakS: 5,
+    sets: [{ ft: 3, reps: 10 }, { ft: 5, reps: 10 }, { ft: 10, reps: 10 }, { ft: 15, reps: 10 }] },
+  { name: "Lag and tap-in: 15 then 3 ft", rounds: 3, shuffle: false, breakS: 5,
+    sets: [{ ft: 15, reps: 5 }, { ft: 3, reps: 5 }] },
+];
+const clampFt = v => Math.max(PUTT_FEET_MIN, Math.min(PUTT_FEET_MAX, Math.round((+v || PUTT_FEET_MIN) * 2) / 2));
+const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v) || lo));
+const feetWords = ft => `${ft} ${ft === 1 ? "foot" : "feet"}`;
+// Every drill, built in, saved, stored or edited, passes through here, so the rest of the code can
+// trust its shape. Key order is fixed, which is what lets sameDrill compare by JSON.
+function cleanDrill(d) {
+  d = d && typeof d === "object" ? d : {};
+  const sets = (Array.isArray(d.sets) ? d.sets : []).slice(0, DRILL_MAX_SETS)
+    .map(s => ({ ft: clampFt(s && s.ft), reps: clampInt(s && s.reps, 1, 50) }));
+  return {
+    name: String(d.name || "").trim().slice(0, 40),
+    sets: sets.length ? sets : [{ ft: 3, reps: 10 }],
+    rounds: clampInt(d.rounds, 1, 20),
+    shuffle: !!d.shuffle,
+    breakS: DRILL_BREAKS.includes(+d.breakS) ? +d.breakS : 0,
+  };
+}
+const sameDrill = (a, b) => JSON.stringify(cleanDrill(a)) === JSON.stringify(cleanDrill(b));
+// The drill as a flat list of putts, in the order they will be played.
+function drillQueue(d) {
+  const q = [];
+  for (let r = 0; r < d.rounds; r++) {
+    const round = [];
+    d.sets.forEach((s, set) => { for (let rep = 0; rep < s.reps; rep++) round.push({ ft: s.ft, set, rep, reps: s.reps, round: r }); });
+    if (d.shuffle) for (let i = round.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1)); [round[i], round[j]] = [round[j], round[i]];
+    }
+    round.forEach((p, k) => { p.inRound = k; p.roundLen = round.length; });
+    q.push(...round);
+  }
+  return q;
+}
+
+/* drills kept in this browser: the one being edited, the ones saved by name, the call-out switch */
+const drillStore = (() => {
+  try { const s = JSON.parse(localStorage.getItem(DRILL_STORE)); if (s && typeof s === "object") return s; }
+  catch (e) { /* unreadable: start fresh */ }
+  return {};
+})();
+let drill = cleanDrill(drillStore.current || BUILTIN_DRILLS[0]);
+let savedDrills = (Array.isArray(drillStore.saved) ? drillStore.saved : []).map(cleanDrill).filter(d => d.name);
+let drillSay = drillStore.say !== false;
+function persistDrills() {
+  try { localStorage.setItem(DRILL_STORE, JSON.stringify({ current: drill, saved: savedDrills, say: drillSay })); }
+  catch (e) { /* private mode or full: drills last this visit only */ }
+}
+
+/* ---- drill editor ---- */
+// The picker's value for the drill as it stands: a built-in or saved drill it matches exactly, or "".
+function drillPickValue() {
+  const s = savedDrills.findIndex(d => sameDrill(d, drill));
+  if (s >= 0) return "s" + s;
+  const b = BUILTIN_DRILLS.findIndex(d => sameDrill(d, drill));
+  return b >= 0 ? "b" + b : "";
+}
+function renderDrillPick() {
+  const pick = $("drillPick"), value = drillPickValue();
+  pick.textContent = "";
+  const opt = (parent, v, label) => { const o = document.createElement("option"); o.value = v; o.textContent = label; parent.appendChild(o); };
+  if (!value) opt(pick, "", `${drill.name || "Your drill"} (edited, not saved)`);
+  const group = (label, list, tag) => {
+    if (!list.length) return;
+    const g = document.createElement("optgroup"); g.label = label;
+    list.forEach((d, i) => opt(g, tag + i, d.name));
+    pick.appendChild(g);
+  };
+  group("Built in", BUILTIN_DRILLS, "b");
+  group("Saved", savedDrills, "s");
+  pick.value = value;
+}
+function renderDrillSets() {
+  const box = $("drillSets"), n = drill.sets.length;
+  box.textContent = "";
+  drill.sets.forEach((s, i) => {
+    const row = document.createElement("div");
+    row.className = "set-row"; row.dataset.i = i;
+    row.innerHTML =
+      `<span class="n">${i + 1}</span>` +
+      `<input type="number" class="ft" min="${PUTT_FEET_MIN}" max="${PUTT_FEET_MAX}" step="0.5" inputmode="decimal" aria-label="Distance ${i + 1} in feet"><span>ft ×</span>` +
+      `<input type="number" class="reps" min="1" max="50" inputmode="numeric" aria-label="Putts at distance ${i + 1}"><span class="grow">putts</span>` +
+      `<button class="train-btn" data-act="up" aria-label="Move distance ${i + 1} up">↑</button>` +
+      `<button class="train-btn" data-act="down" aria-label="Move distance ${i + 1} down">↓</button>` +
+      `<button class="train-btn" data-act="del" aria-label="Remove distance ${i + 1}">✕</button>`;
+    row.querySelector(".ft").value = s.ft;
+    row.querySelector(".reps").value = s.reps;
+    row.querySelector('[data-act="up"]').disabled = i === 0;
+    row.querySelector('[data-act="down"]').disabled = i === n - 1;
+    row.querySelector('[data-act="del"]').disabled = n === 1;
+    box.appendChild(row);
+  });
+  $("setAdd").disabled = n >= DRILL_MAX_SETS;
+}
+// "40 putts: 3 ft ×10, 5 ft ×10 … · about 9 min". The estimate follows the current tempo.
+function showDrillSum() {
+  const q = drillQueue(drill);
+  let moves = 0;
+  for (let i = 1; i < q.length; i++) if (q[i].ft !== q[i - 1].ft) moves++;
+  const ms = q.length * (strokeMs() + globals.rest) + moves * drill.breakS * 1000;
+  const sets = drill.sets.map(s => `${s.ft} ft ×${s.reps}`).join(", ");
+  const extras = (drill.rounds > 1 ? `, ${drill.rounds} rounds` : "") + (drill.shuffle ? ", shuffled" : "");
+  $("drillSum").innerHTML = `<b>${q.length} putts</b>: ${sets}${extras} · about ${Math.max(1, Math.round(ms / 60000))} min`;
+}
+function renderDrill() {
+  renderDrillPick();
+  renderDrillSets();
+  $("drillRounds").value = drill.rounds;
+  $("drillShuffle").checked = drill.shuffle;
+  $("drillBreak").value = drill.breakS;
+  $("drillSay").checked = drillSay;
+  $("drillName").value = drill.name;
+  $("drillDel").disabled = !savedDrills.some(d => d.name === drill.name);
+  showDrillSum();
+}
+function drillEdited() { drill = cleanDrill(drill); renderDrill(); persistDrills(); }
+
+$("drillPick").addEventListener("change", e => {
+  const v = e.target.value, list = v[0] === "s" ? savedDrills : BUILTIN_DRILLS, d = list[+v.slice(1)];
+  if (d) { drill = cleanDrill(d); drillEdited(); }
+});
+$("drillSets").addEventListener("change", e => {
+  const row = e.target.closest(".set-row");
+  if (!row) return;
+  const s = drill.sets[+row.dataset.i];
+  if (e.target.classList.contains("ft")) s.ft = e.target.value;
+  else if (e.target.classList.contains("reps")) s.reps = e.target.value;
+  drillEdited();
+});
+$("drillSets").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const sets = drill.sets, i = +btn.closest(".set-row").dataset.i, act = btn.dataset.act;
+  if (act === "up" && i > 0) [sets[i - 1], sets[i]] = [sets[i], sets[i - 1]];
+  else if (act === "down" && i < sets.length - 1) [sets[i], sets[i + 1]] = [sets[i + 1], sets[i]];
+  else if (act === "del" && sets.length > 1) sets.splice(i, 1);
+  drillEdited();
+});
+$("setAdd").addEventListener("click", () => {
+  const last = drill.sets[drill.sets.length - 1];
+  drill.sets.push({ ft: Math.min(PUTT_FEET_MAX, last.ft + 5), reps: last.reps });
+  drillEdited();
+});
+$("drillRounds").addEventListener("change", e => { drill.rounds = e.target.value; drillEdited(); });
+$("drillShuffle").addEventListener("change", e => { drill.shuffle = e.target.checked; drillEdited(); });
+$("drillBreak").addEventListener("change", e => { drill.breakS = +e.target.value; drillEdited(); });
+$("drillName").addEventListener("change", e => { drill.name = e.target.value; drillEdited(); });
+$("drillSay").addEventListener("change", e => { drillSay = e.target.checked; persistDrills(); });
+$("drillSave").addEventListener("click", () => {
+  const name = $("drillName").value.trim().slice(0, 40);
+  if (!name) { toast("Name the drill to save it", true); return; }
+  if (BUILTIN_DRILLS.some(d => d.name === name)) { toast("That name belongs to a built-in drill. Pick another.", true); return; }
+  drill = cleanDrill({ ...drill, name });
+  const i = savedDrills.findIndex(d => d.name === name);
+  if (i >= 0) savedDrills[i] = drill; else savedDrills.push(drill);
+  drillEdited();
+  toast(`Saved "${name}"`);
+});
+// The deleted drill stays loaded in the editor, so Save puts it straight back.
+$("drillDel").addEventListener("click", () => {
+  const i = savedDrills.findIndex(d => d.name === drill.name);
+  if (i < 0) return;
+  savedDrills.splice(i, 1);
+  drillEdited();
+  toast(`Deleted "${drill.name}". Save brings it back.`);
+});
+
+/* ---- drill runner ---- */
+// phase: "gap" (Rest gap before a putt), "move" (Rest gap plus the break, at a new distance),
+// "stroke" (the stick is playing the putt), "paused", "done".
+const drillRun = { on: false, d: null, q: [], i: 0, phase: "", timer: 0, until: 0, startedAt: 0, endedAt: 0, hit: 0, skipped: 0 };
+
+function say(text) {
+  if (!drillSay || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
+// Keep the screen on for the drill: a sleeping phone stops the page's timers and the Bluetooth link.
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && navigator.wakeLock && document.visibilityState === "visible") {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      const w = wakeLock; wakeLock = null; await w.release();
+    }
+  } catch (e) { /* no wake lock in this browser: the screen may sleep */ }
+}
+// The browser drops the lock whenever the page is hidden; take it back on return.
+document.addEventListener("visibilitychange", () => { if (drillRun.on && drillRun.phase !== "done") keepAwake(true); });
+
+function drillStart() {
+  const d = cleanDrill(drill), q = drillQueue(d);
+  if (mode !== 0) setMode(0);
+  Object.assign(drillRun, { on: true, d, q, i: 0, hit: 0, skipped: 0, startedAt: Date.now(), endedAt: 0 });
+  $("trainSetup").hidden = true; $("trainRun").hidden = false;
+  keepAwake(true);
+  say(feetWords(q[0].ft));
+  drillAfter(Math.max(FIRST_PUTT_MIN_MS, globals.rest + d.breakS * 1000), "move");
+  if (!connected) toast("No stick connected: the drill runs on screen only");
+}
+// Line up the current putt, wait `ms` in `phase`, then play it.
+function drillAfter(ms, phase) {
+  clearTimeout(drillRun.timer);
+  drillRun.phase = phase; drillRun.until = Date.now() + ms;
+  drillRun.timer = setTimeout(drillPutt, ms);
+  drillLineUp();
+  showDrill();
+}
+// Set the backswing for the current putt's distance and show it: the stick goes to set point
+// (control 3), the ball and the new amber top, rather than an idle dot. Not running, the stick
+// takes the reach at once, and the stroke that follows starts from it.
+function drillLineUp() {
+  const p = drillRun.q[drillRun.i];
+  profiles[0].reach = puttReachLeds(p.ft, profiles[0].down);
+  refreshReadouts();
+  if (connected) queueWrite(CH.reach, profiles[0].reach, false);
+  if (runState !== 3) setRun(3);
+}
+function drillPutt() {
+  clearTimeout(drillRun.timer);
+  drillRun.phase = "stroke";
+  showDrill();
+  setRun(2);
+}
+// The putt in play has finished (from strokeEnded).
+function drillStrokeDone() {
+  if (!drillRun.on || drillRun.phase !== "stroke") return;
+  drillRun.hit++;
+  drillAdvance();
+}
+// Move past the current putt and line up the next: the Rest gap at the same distance, a break at a new one.
+function drillAdvance() {
+  const r = drillRun, prev = r.q[r.i++];
+  if (r.i >= r.q.length) { drillFinish(); return; }
+  const next = r.q[r.i];
+  if (next.ft === prev.ft) { drillAfter(globals.rest, "gap"); return; }
+  say(feetWords(next.ft));
+  drillAfter(globals.rest + r.d.breakS * 1000, "move");
+}
+function drillFinish() {
+  const r = drillRun;
+  clearTimeout(r.timer);
+  r.phase = "done"; r.endedAt = Date.now();
+  keepAwake(false);
+  say("Drill complete");
+  showDrill();
+}
+// Pause a drill in play; true if there was one. Leaves the stick alone: whoever calls this is
+// already changing the run state (Stop/Run/Once/off by hand, the auto-off timer, a lost link).
+function drillInterrupt() {
+  const r = drillRun;
+  if (!r.on || r.phase === "paused" || r.phase === "done") return false;
+  clearTimeout(r.timer);
+  r.phase = "paused";
+  showDrill();
+  return true;
+}
+// Is the drill driving the stick right now (a putt in play, or a set point shown before one)?
+const drillDriving = () => ["stroke", "gap", "move"].includes(drillRun.phase);
+// Pause from the page: the stick goes idle, and a putt in play is played again on resume.
+function drillPause() {
+  const driving = drillDriving();
+  if (drillInterrupt() && driving) setRun(0);
+}
+function drillPauseResume() {
+  if (drillRun.phase !== "paused") { drillPause(); return; }
+  drillAfter(globals.rest, "gap");              // takes the stick back from whatever ran meanwhile
+}
+function drillSkip() {
+  const r = drillRun;
+  if (!r.on || r.phase === "done") return;
+  r.skipped++;
+  if (r.phase === "paused") {                   // stays paused, one putt further on
+    if (++r.i >= r.q.length) drillFinish(); else showDrill();
+    return;
+  }
+  if (r.phase === "stroke") setRun(0);
+  drillAdvance();
+}
+function drillEnd() {
+  const r = drillRun;
+  if (!r.on) return;
+  clearTimeout(r.timer);
+  if (drillDriving()) setRun(0);
+  r.on = false; r.phase = "";
+  keepAwake(false);
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  $("trainSetup").hidden = false; $("trainRun").hidden = true;
+}
+
+const mmss = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function showDrill() {
+  const r = drillRun;
+  if (!r.on) return;
+  const done = r.phase === "done", p = r.q[Math.min(r.i, r.q.length - 1)];
+  $("runFt").textContent = p.ft;
+  $("runNow").classList.toggle("moving", r.phase === "move");
+  if (done) {
+    $("runPutt").textContent = `${r.hit} putts`;
+    $("runSet").textContent = r.skipped ? `${r.skipped} skipped` : "all played";
+  } else if (r.d.shuffle) {
+    $("runPutt").textContent = `Putt ${p.inRound + 1} of ${p.roundLen}`;
+    $("runSet").textContent = `Round ${p.round + 1} of ${r.d.rounds} · shuffled`;
+  } else {
+    $("runPutt").textContent = `Putt ${p.rep + 1} of ${p.reps}`;
+    $("runSet").textContent = `Set ${p.set + 1} of ${r.d.sets.length}` + (r.d.rounds > 1 ? ` · Round ${p.round + 1} of ${r.d.rounds}` : "");
+  }
+  $("runBar").style.width = `${(done ? 1 : r.i / r.q.length) * 100}%`;
+  $("runPause").hidden = $("runSkip").hidden = done;
+  $("runPause").textContent = r.phase === "paused" ? "Resume" : "Pause";
+  $("runEnd").textContent = done ? "Close" : "End drill";
+  showDrillClock();
+}
+// The status line, with its countdowns; ticks on its own so the seconds run down.
+function showDrillClock() {
+  const r = drillRun;
+  if (!r.on) return;
+  const p = r.q[Math.min(r.i, r.q.length - 1)], left = Math.max(0, Math.ceil((r.until - Date.now()) / 1000));
+  const status = {
+    gap: `Next putt in ${left} s`,
+    move: `Move to ${p.ft} ft · first putt in ${left} s`,
+    stroke: "Putt: follow the light",
+    paused: "Paused",
+    done: `Drill complete in ${mmss(r.endedAt - r.startedAt)}`,
+  }[r.phase];
+  $("runStatus").textContent = status || "";
+}
+setInterval(showDrillClock, 250);
+
+$("drillStart").addEventListener("click", drillStart);
+$("runPause").addEventListener("click", drillPauseResume);
+$("runSkip").addEventListener("click", drillSkip);
+$("runEnd").addEventListener("click", drillEnd);
+renderDrill();
+
+/* ---- tabs: Putt / Full swing / Training ---- */
+// The tab is the page's view; the stick's mode follows from it. Training is putt mode with the drill
+// on show, so the stick only ever hears 0 (putt) or 1 (full swing).
+let view = "putt";
+function showView() {
+  document.body.classList.toggle("full", view === "full");
+  document.body.classList.toggle("training", view === "train");
+  document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
+}
 function setMode(m) {
+  if (m !== 0) drillEnd();                    // drills are putts
   mode = m;
-  document.body.classList.toggle("full", m === 1);
-  document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", +b.dataset.mode === m));
+  if (m === 1) view = "full"; else if (view === "full") view = "putt";   // a putt stick keeps the Training tab
+  showView();
   refreshReadouts();
   if (connected) {
     (async () => {
@@ -663,12 +1370,18 @@ function setMode(m) {
         P().top   = await readU(CH.top, true);
         P().release = await readU(CH.release, false);
         P().follow = await readU(CH.follow, true);
+        await readAim();
         refreshReadouts();
       } catch (e) {}
     })();
   }
 }
-document.querySelectorAll("#mode button").forEach(b => b.addEventListener("click", () => setMode(+b.dataset.mode)));
+document.querySelectorAll("#mode button").forEach(b => b.addEventListener("click", () => {
+  const v = b.dataset.view, m = v === "full" ? 1 : 0;
+  if (v === "putt") drillPause();             // a drill only runs where you can see it; Resume is on its tab
+  view = v;
+  if (m !== mode) setMode(m); else showView();
+}));
 
 /* ---- canvas drag = set backswing point ---- */
 let dragging = false;
@@ -678,7 +1391,7 @@ function pointerLed(e) {
 }
 cv.addEventListener("pointerdown", e => {
   dragging = true; cv.setPointerCapture(e.pointerId);
-  if (connected && runState !== 1) setRun(3);
+  if (connected && runState !== 1 && runState !== OFF) setRun(3);
   P().reach = pointerLed(e); refreshReadouts(); queueWrite(CH.reach, P().reach, false);
 });
 cv.addEventListener("pointermove", e => {
@@ -688,7 +1401,6 @@ cv.addEventListener("pointermove", e => {
 cv.addEventListener("pointerup", () => { dragging = false; });
 
 /* ====================== Web Bluetooth ====================== */
-let device = null, server = null, chars = {}, connected = false;
 
 function toast(msg, isErr) {
   const t = $("toast"); t.textContent = msg; t.classList.toggle("err", !!isErr); t.classList.add("show");
@@ -744,6 +1456,50 @@ async function readFirmware() {
   } catch (e) { return "not reported (older firmware)"; }
 }
 
+// The aiming dot's three per-mode values, when the stick has them.
+async function readAim() {
+  if (!chars[CH.aimOn] || !chars[CH.aimPos] || !chars[CH.aimWhen]) return;
+  P().aimOn = await readU(CH.aimOn, false);
+  P().aimPos = await readU(CH.aimPos, false);
+  P().aimWhen = await readU(CH.aimWhen, false);
+}
+
+// Open the GATT link to `device` and find its characteristics. Reads nothing: connect() does that.
+async function openLink() {
+  server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(SVC);
+  for (const [k, uuid] of Object.entries(CH)) {
+    try { chars[uuid] = await svc.getCharacteristic(uuid); }
+    catch (e) {
+      // An optional characteristic missing means older firmware, not an incompatible device.
+      if (!OPTIONAL_CH.has(uuid)) throw e;
+      if (uuid === CH.flip) { flipSupported = false; $("flip").disabled = true; $("flip").title = "This stick's firmware predates the reverse setting"; }
+      if (uuid === CH.start) { rollingSupported = false; $("rolling").disabled = true; $("rolling").title = "This stick's firmware predates the rolling start"; }
+      if (uuid === CH.through) { throughSupported = false; $("through").disabled = true; $("through").title = "This stick's firmware predates the through-swing setting"; }
+      if (uuid === CH.offTimer) { timerSupported = false; setTimerEnabled(false); }
+      if (uuid === CH.tail) { tailSupported = false; $("tail").disabled = true; $("tail").title = "This stick's firmware predates the tail setting"; }
+    }
+  }
+  connected = true;
+  // A single stroke ending (and the auto-off timer) is the stick's news, so listen for it. Assigned,
+  // not added, so a relink (openLink runs again in syncAnother) never stacks a second handler.
+  try {
+    chars[CH.control].oncharacteristicvaluechanged = onControlNotify;
+    await gattOp(() => chars[CH.control].startNotifications());
+    controlNotifies = true;
+  } catch (e) { controlNotifies = false; }   // the page then times a single by its own clock
+  await setupSync(svc);
+  showConn();
+}
+// The header says what is connected, and Disconnect is its own button.
+function showConn() {
+  $("connBtn").hidden = connected; $("connState").hidden = !connected;
+  $("connBtn").classList.remove("busy");
+  const n = followerCount + 1;
+  $("connChip").classList.toggle("busy", !!syncNote || followersRelinking);
+  $("connCount").textContent = syncNote || (n === 1 ? "1 stick connected" : `${n} sticks in sync` + (followersRelinking ? ", reconnecting" : ""));
+}
+
 async function connect() {
   if (!navigator.bluetooth) { toast("Web Bluetooth not supported in this browser", true); return; }
   const btn = $("connBtn");
@@ -752,20 +1508,7 @@ async function connect() {
     device = await navigator.bluetooth.requestDevice({ filters: [{ name: "PuttTempo" }], optionalServices: [SVC, "device_information"] });
     device.addEventListener("gattserverdisconnected", onDisconnect);
     $("connLabel").textContent = "Connecting…";
-    server = await device.gatt.connect();
-    const svc = await server.getPrimaryService(SVC);
-    for (const [k, uuid] of Object.entries(CH)) {
-      try { chars[uuid] = await svc.getCharacteristic(uuid); }
-      catch (e) {
-        // An optional characteristic missing means older firmware, not an incompatible device.
-        if (!OPTIONAL_CH.has(uuid)) throw e;
-        if (uuid === CH.flip) { flipSupported = false; $("flip").disabled = true; $("flip").title = "This stick's firmware predates the reverse setting"; }
-        if (uuid === CH.through) { throughSupported = false; $("through").disabled = true; $("through").title = "This stick's firmware predates the through-swing setting"; }
-        if (uuid === CH.tail) { tailSupported = false; $("tail").disabled = true; $("tail").title = "This stick's firmware predates the tail setting"; }
-      }
-    }
-    connected = true;
-    btn.classList.remove("busy"); btn.classList.add("connected"); $("connLabel").textContent = device.name || "Connected";
+    await openLink();
 
     // pull the device's (persisted) active-mode values into our model
     mode = await readU(CH.mode, false);
@@ -775,6 +1518,7 @@ async function connect() {
     P().top  = await readU(CH.top, true);
     P().release = await readU(CH.release, false);
     P().follow = await readU(CH.follow, true);
+    await readAim();
     globals.bri  = await readU(CH.bri, false);
     globals.ready = await readU(CH.ready, true);
     globals.hold = await readU(CH.hold, true);
@@ -783,29 +1527,126 @@ async function connect() {
     // A stick without the setting draws its fixed legacy tail, so preview that.
     globals.tail = tailSupported ? await readU(CH.tail, false) : LEGACY_TAIL;
     if (throughSupported) globals.through = await readU(CH.through, false);
+    else globals.through = 1;        // firmware before …0016 always holds impact speed, so preview that
+    if (rollingSupported) globals.rolling = await readU(CH.start, false);
     $("fwVer").textContent = await readFirmware();
     $("fwLine").hidden = false;
     setMode(mode);
     refreshReadouts();
-    setRun(1);
+    // A stick that is off stays off: show it, do not wake it. Anything else starts running, as before.
+    if (await readU(CH.control, false) === OFF) showRun(OFF); else setRun(1);
+    if (timerSupported) showTimer(await readU(CH.offTimer, true));
     toast("Connected — settings loaded");
   } catch (e) {
-    btn.classList.remove("busy"); $("connLabel").textContent = connected ? (device.name || "Connected") : "Connect";
+    btn.classList.remove("busy"); $("connLabel").textContent = "Connect";
     if (e && e.name !== "NotFoundError") toast("Connection failed: " + (e.message || e), true);
   }
 }
 
 function onDisconnect() {
-  connected = false; chars = {}; flipSupported = true; tailSupported = true;
+  connected = false; chars = {}; flipSupported = true; tailSupported = true; controlNotifies = false;
+  const pausedDrill = drillInterrupt();
   $("flip").disabled = false; $("flip").title = "";
   $("tail").disabled = false; $("tail").title = "";
   throughSupported = true; $("through").disabled = false; $("through").title = "";
+  rollingSupported = true; $("rolling").disabled = false; $("rolling").title = "";
+  timerSupported = true; setTimerEnabled(true); showTimer(0);
   $("fwLine").hidden = true;
-  $("connBtn").classList.remove("connected"); $("connLabel").textContent = "Connect";
-  toast("Disconnected", true);
+  sessionCh = followersCh = null; showFollowers(null); if (!syncBusy) setSyncEnabled(false, "Connect to a stick first");
+  $("connLabel").textContent = "Connect"; showConn();
+  toast(pausedDrill ? "Disconnected: drill paused" : "Disconnected", true);
 }
 
-$("connBtn").addEventListener("click", () => { if (connected) device.gatt.disconnect(); else connect(); });
+$("connBtn").addEventListener("click", connect);
+$("discBtn").addEventListener("click", () => { if (connected) device.gatt.disconnect(); });
+
+/* ====================== Sync a second stick ====================== */
+// The stick this page is connected to leads. The second stick is picked in the browser's own
+// chooser, told to follow, and let go: a follower takes its settings from the leader by radio and
+// stops listening to Bluetooth, so everything on this page then drives both.
+let sessionCh = null, followersCh = null, syncBusy = false, followerCount = 0, followersRelinking = false, syncNote = "";
+
+function showFollowers(dv) {
+  const n = dv && dv.byteLength ? dv.getUint8(0) : 0;
+  let relinking = 0;
+  for (let i = 0; i < n && 1 + i * 7 + 6 < dv.byteLength; i++) if (dv.getUint8(1 + i * 7 + 6) & 0x01) relinking++;
+  followersRelinking = relinking > 0;
+  followerCount = n;
+  $("syncEnd").hidden = n === 0;
+  showConn();
+}
+async function readFollowers() {
+  if (!followersCh) return;
+  try { showFollowers(await gattOp(() => followersCh.readValue())); } catch (e) { /* gone with the connection */ }
+}
+async function setupSync(svc) {
+  try {
+    sessionCh = await svc.getCharacteristic(CH_SESSION);
+    followersCh = await svc.getCharacteristic(CH_FOLLOWERS);
+    followersCh.addEventListener("characteristicvaluechanged", e => showFollowers(e.target.value));
+    await gattOp(() => followersCh.startNotifications());
+    await readFollowers();
+  } catch (e) { sessionCh = followersCh = null; }
+  setSyncEnabled(!!sessionCh, sessionCh ? "" : "This stick's firmware predates sync");
+}
+function setSyncEnabled(on, why) {
+  document.querySelectorAll("#syncBtn, #syncEnd").forEach(e => { e.disabled = !on; e.title = on ? "" : why; });
+}
+async function syncAnother() {
+  if (syncBusy) return;
+  let other;
+  try {      // must be the first await: the chooser only opens straight from the click
+    other = await navigator.bluetooth.requestDevice({ filters: [{ name: "PuttTempo" }], optionalServices: [SVC] });
+  } catch (e) { return; }                                   // chooser cancelled
+  if (other.id === device.id) { toast("That is the stick already connected. Pick the other one.", true); return; }
+  syncBusy = true; setSyncEnabled(false, "Syncing…"); syncNote = "Syncing…"; showConn();
+  try {
+    const svc = await (await other.gatt.connect()).getPrimaryService(SVC);
+    let follow;
+    try { follow = await svc.getCharacteristic(CH_SESSION); }
+    catch (e) { throw new Error("that stick's firmware predates sync"); }
+    // Start the pair running the same way. Direction never travels over the radio, so it is set on
+    // the second stick here, before it follows; after that Reverse direction turns both together.
+    try { await (await svc.getCharacteristic(CH.flip)).writeValue(new Uint8Array([globals.flip ? 1 : 0])); }
+    catch (e) { /* older firmware has no direction setting; it runs its one way */ }
+    const key = crypto.getRandomValues(new Uint8Array(16));
+    // Opening the second link can cost the first one. Quietly get it back before telling it to lead.
+    if (!connected) await openLink();
+    if (!sessionCh) throw new Error("the first stick's firmware predates sync");
+    // Leader first: it waits 8 s for a follower, while a follower gives up after 4 s without a leader.
+    await gattOp(() => sessionCh.writeValue(new Uint8Array([1, ...key, SYNC_RADIO_CHANNEL])));
+    await follow.writeValue(new Uint8Array([2, ...key, SYNC_RADIO_CHANNEL]));
+    try { other.gatt.disconnect(); } catch (e) {}
+    // The follower needs a few seconds to find the leader; the leader notifies when it has.
+    for (let i = 0; i < 5 && followerCount === 0; i++) { await new Promise(r => setTimeout(r, 2000)); await readFollowers(); }
+    syncNote = "";
+    if (followerCount === 0) { showFollowers(null); toast("The second stick did not join. Keep the two near each other and try again.", true); }
+    else toast("Sticks synced");
+  } catch (e) {
+    try { other.gatt.disconnect(); } catch (e2) {}
+    showFollowers(null);
+    toast("Sync failed: " + (e.message || e), true);
+  } finally {
+    syncBusy = false; syncNote = ""; showConn(); if (connected) setSyncEnabled(!!sessionCh, "This stick's firmware predates sync");
+  }
+}
+async function endSync() {
+  try {
+    await gattOp(() => sessionCh.writeValue(new Uint8Array([3])));
+    await new Promise(r => setTimeout(r, 1500));
+    await readFollowers();
+    toast("Sticks unsynced");
+  } catch (e) { toast("Could not end the sync: " + (e.message || e), true); }
+}
+$("syncBtn").addEventListener("click", syncAnother);
+// Reverse direction applies to the whole set. A follower has no Bluetooth link, so the leader
+// passes the turn on by radio (session command 5) and each follower turns itself round.
+function reverseFollowers() {
+  if (!connected || !sessionCh || followerCount === 0) return;
+  gattOp(() => sessionCh.writeValue(new Uint8Array([5]))).catch(() => toast("The other stick did not turn round", true));
+}
+$("syncEnd").addEventListener("click", endSync);
+setSyncEnabled(false, "Connect to a stick first");
 
 /* ====================== boot ====================== */
 window.addEventListener("resize", fitCanvas);

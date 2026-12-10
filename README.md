@@ -36,11 +36,6 @@ Part of [OSSGolf](https://ossgolf.com), open source golf projects.
 </p>
 <p align="center"><sub>Printed jig that holds two sticks parallel, 8 in apart, with alignment lines at the centre and at 7 mm and 60 mm either side. Files in <a href="print/alignment_jig/">print/alignment_jig/</a>.</sub></p>
 
-<p align="center">
-  <img src="print/alignment_jig/alignment_jig.jpg" width="400" alt="3D-printed alignment jig: a flat plate with a channel at each end for a stick, and alignment lines grooved along it">
-</p>
-<p align="center"><sub>Printed jig that holds two sticks parallel, 8 in apart, with alignment lines grooved into the plate. Files in <a href="print/alignment_jig/">print/alignment_jig/</a>.</sub></p>
-
 ## Goal
 
 A white LED "comet" sweeps along the strip following a pendulum/arc model so the
@@ -168,13 +163,12 @@ it emerges from the ball and parks at the backswing point.
    flows smoothly **through** impact into the follow-through.
 4. **Through-swing:** center -> `-reach`. It always leaves the ball at **exactly the speed the
    comet arrived with**, and then follows the `through-swing` style (`0016`):
-   - **constant** (1, the default): holds impact speed all the way to the finish.
-     Takes `downswing ms / 1.61` (201 ms for the default 325 ms downswing).
-   - **pendulum** (0): decelerates like a pendulum to rest at the finish. Takes `pi/2` times as long
-     (316 ms), so the through-swing lasts about as long as the downswing.
+   - **pendulum** (0, the default): the downswing mirrored through the ball. It slows to rest at the
+     finish and takes exactly `downswing ms`, so a 350 ms downswing has a 350 ms through-swing.
+   - **constant** (1): holds impact speed all the way to the finish, so it gets there sooner.
+     Takes `downswing ms / 1.61` (201 ms for the default 325 ms downswing), less with more `release`.
 
-   Both styles are identical up to impact. The time follows from the downswing (and shortens with
-   more `release`), so `follow-thru ms` (`000d`) is the on/off switch: 0 turns the through-swing off, any other
+   Both styles are identical up to impact. The time follows from the downswing, so `follow-thru ms` (`000d`) is the on/off switch: 0 turns the through-swing off, any other
    value turns it on.
 5. **Hold** at the finish, then **rest**, repeat.
 
@@ -296,9 +290,18 @@ It is also the one characteristic the iOS app treats as **optional**, so a stick
 | 0010 | aim2 position | uint8 | 1-142 (absolute LED index) | per-mode | 70 / 70 |
 | 0011 | aim2 when | uint8 | 0 address / 1 top / 2 downswing / 3 impact | per-mode | 1 / 1 |
 | 0014 | flip | uint8 | 0 normal / 1 mirrored end-for-end | global, device-local | 1 (generic ESP32) / 0 (Dig2go) |
-| 0016 | through-swing | uint8 | 0 pendulum (decelerates to the finish) / 1 constant speed | global | 1 |
+| 0016 | through-swing | uint8 | 0 pendulum (the downswing mirrored; same time as the downswing) / 1 constant speed | global | 0 |
 | 0015 | comet tail | uint8 | 0-20 LEDs of fading trail behind the comet (0 = a crisp 2-LED dot) | global | 0 |
+| 0018 | countdown style | uint8 | 0 standard (the comet appears on the green dot) / 1 rolling start (it glides in from the target side first) | global | 0 |
 | 0017 | auto-off timer | uint16 LE | minutes until the stick turns itself off, 1-600; 0 cancels. Reads back the minutes left | runtime | 0 |
+
+**Rolling start.** With `0018` = `01` the get-ready pulses run as usual, and during the last part of
+the countdown the comet approaches from the target side, passes through the green dot (which stays
+green) and carries straight on into the backswing without pausing, like a note arriving in a rhythm
+game. The approach starts as far out on the target side as the backswing reaches, runs at one steady
+speed and takes exactly one backswing time: a 700 ms backswing has a 700 ms approach. The backswing
+then leaves the dot at that speed instead of starting from rest. The top, the downswing and the
+cycle length are unchanged; a countdown shorter than the approach shows only the end of it.
 
 **Off and on.** Writing `0006` = `04` turns the stick off: the strip goes dark and the ESP32 clocks
 down from 240 to 80 MHz, with BLE still advertising so any client can turn it back on by writing
@@ -344,6 +347,13 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
 ## Clients
 
 - **Web Bluetooth page** (`web/index.html`) — single self-contained control page.
+  Its **Training** tab (beside Putt and Full swing; the stick runs in putt mode) runs drills: a list of distances × putts, repeated for
+  some rounds and optionally shuffled (built in: a 3/5/10/15 ft ladder and a 15-then-3 ft
+  lag and tap-in). Each putt is one single stroke (`control` = 2) with the backswing set for
+  its distance; the page advances when the stick notifies the stroke is done, waits the Rest
+  gap between putts (plus an optional few seconds where the distance changes), showing the
+  next putt's set point on the strip meanwhile. It never stops to be tapped.
+  Drills are edited and saved in the browser (localStorage).
 - **iOS app** (SwiftUI + CoreBluetooth) in the
   [osstempo-ios repo](https://github.com/OSSGolf/osstempo-ios) —
   native controller with numeric tuning (tap to type or hold to adjust), per-value

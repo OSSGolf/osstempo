@@ -155,7 +155,11 @@ Profile profiles[2] = {
 #include "sync_firmware.h"   // multi-stick sync interface (needs Profile, declared just above)
 
 volatile uint8_t mode    = MODE_PUTT;   // selected mode (persisted)
-volatile uint8_t control = 1;           // 0 idle, 1 loop, 2 single, 3 preview (runtime only, not saved)
+volatile uint8_t control = 1;           // 0 idle, 1 loop, 2 single, 3 preview, 4 off (runtime only, not saved)
+volatile bool     offTimerArmed = false; // auto-off timer (…0017): runtime only, lives on the stick so it
+volatile uint32_t offTimerAtMs  = 0;     // fires with no client connected; millis() deadline, wrap-safe
+const uint16_t OFF_TIMER_MAX_MIN = 600;
+const uint8_t CONTROL_OFF = 4;          // strip dark, CPU clocked down; BLE stays up so a client can turn it back on
 
 // ---------- Global look / timing (shared across modes, persisted) ----------
 volatile uint8_t  brightness = BRIGHTNESS_DEFAULT;
@@ -167,10 +171,20 @@ volatile uint8_t  railsLit   = 1;                // keep impact/backswing/extent
 // Through-swing style (…0016, global, persisted, KINEMATIC so it is staged and beacon-carried).
 // Both styles are identical up to impact and leave the ball at exactly the speed the downswing
 // arrived with; they differ only in what happens after:
-//   THROUGH_PENDULUM  the comet decelerates like a pendulum to rest at the finish
-//   THROUGH_CONSTANT  the comet holds impact speed all the way to the finish (no deceleration)
+//   THROUGH_PENDULUM  the downswing mirrored through the ball: it slows to rest at the finish and
+//                     takes exactly as long as the downswing's last leg took to arrive (default)
+//   THROUGH_CONSTANT  the comet holds impact speed all the way to the finish, so it gets there sooner
 enum ThroughMode : uint8_t { THROUGH_PENDULUM = 0, THROUGH_CONSTANT = 1 };
-volatile uint8_t  throughMode = THROUGH_CONSTANT;
+volatile uint8_t  throughMode = THROUGH_PENDULUM;
+// Countdown style (…0018). Both run the same get-ready pulses on the green dot and the same stroke;
+// they differ only in how the comet arrives for the backswing:
+//   START_STANDING  the comet appears on the green dot as the backswing begins
+//   START_ROLLING   the comet first glides in from the target side at a steady speed, taking as
+//                   long as the backswing's first leg, and rolls straight through the green dot
+//                   into the backswing with no pause there: that leg then starts at the approach
+//                   speed instead of from rest. The top, the downswing and every time are unchanged.
+enum StartMode : uint8_t { START_STANDING = 0, START_ROLLING = 1 };
+volatile uint8_t  startMode = START_STANDING;
 
 // Comet look. The tail is a setting (…0015): 0 = no tail, just the 2-LED head; up to TAIL_MAX.
 const uint8_t TAIL_MAX     = 20;
@@ -259,7 +273,7 @@ static inline float flipConfirmTag() { return flipped ? -3.0f : -4.0f; }
 //  0003  downswing ms     uint16   100..5000                           per-mode
 //  0004  reach (amber)    uint8    1..HALF LEDs from center            per-mode
 //  0005  brightness       uint8    0..255                              global
-//  0006  control          uint8    0 idle / 1 loop / 2 single / 3 prev runtime
+//  0006  control          uint8    0 idle/1 loop/2 single/3 prev/4 off runtime
 //  0007  get-ready ms     uint16   0..10000 (hold per get-ready stage) global
 //  0008  finish hold ms   uint16   0..10000                            global
 //  0009  rest ms          uint16   0..20000 (gap between reps)         global
@@ -298,13 +312,17 @@ static inline float flipConfirmTag() { return flipped ? -3.0f : -4.0f; }
 #define CH_FLIP         "6e400014-b5a3-f393-e0a9-e50e24dcca9e"   // 180 flip: strip orientation (global)
 #define CH_TAIL         "6e400015-b5a3-f393-e0a9-e50e24dcca9e"   // comet tail length in LEDs (global)
 #define CH_THROUGH      "6e400016-b5a3-f393-e0a9-e50e24dcca9e"   // through-swing style: pendulum / constant speed (global)
+#define CH_START        "6e400018-b5a3-f393-e0a9-e50e24dcca9e"   // countdown style: standing / rolling start (global)
+#define CH_OFFTIMER     "6e400017-b5a3-f393-e0a9-e50e24dcca9e"   // auto-off timer: minutes until the stick turns itself off
 
 // Per-mode characteristic handles, so a mode switch can refresh their stored
 // values to the newly-active profile (lets a BLE client read correct values).
 BLECharacteristic *chBack = nullptr, *chDown = nullptr, *chReach = nullptr, *chTop = nullptr,
                   *chRelease = nullptr, *chFollow = nullptr, *chControl = nullptr,
                   *chAim2En = nullptr, *chAim2Pos = nullptr, *chAim2When = nullptr,
-                  *chFollowerStat = nullptr;    // …0012 follower-status (read + NOTIFY)
+                  *chFollowerStat = nullptr,    // …0012 follower-status (read + NOTIFY)
+                  *chOffTimer = nullptr,        // …0017 auto-off timer
+                  *chFlip = nullptr;            // …0014 orientation (a relayed reverse updates it)
 
 static void chSetU16(BLECharacteristic *ch, uint16_t val) {
   if (!ch) return;
@@ -386,6 +404,7 @@ static void servicePendingSession() {
 
 // Parse an opcode-tagged …0013 session command (matches the iOS CoreBluetoothTransport contract).
 //   1 becomeLeader [1][key:16][CH_OP:1]   2 joinSession [2][key:16][CH_OP:1]   3 disband   4 identify
+//   5 reverse the followers' strips (leader only; relayed by radio, since followers are BLE-quiet)
 void handleSessionCmd(const String &v) {
   if (v.length() < 1) return;
   uint8_t op = (uint8_t)v[0];
@@ -403,6 +422,8 @@ void handleSessionCmd(const String &v) {
     portEXIT_CRITICAL(&sessionMux);
   } else if (op == 3) {
     syncDisband();
+  } else if (op == 5) {
+    syncReverseFollowers();
   } else if (op == 4) {
     // identify: empty target = blink this (clock) stick; else relay to the follower MAC (§13-ask-2).
     if (v.length() >= 7) {
@@ -454,7 +475,7 @@ struct PendingKin {
   uint8_t  reachLeds = 0, release = 0, aim2When = 0;
   uint8_t  modeVal = 0;
   uint16_t getReadyVal = 0, holdVal = 0, restVal = 0;
-  uint8_t  throughVal = 0;
+  uint8_t  throughVal = 0, startVal = 0;
 };
 static PendingKin pendingKin;
 static portMUX_TYPE pendingMux = portMUX_INITIALIZER_UNLOCKED;
@@ -477,6 +498,7 @@ static void pendingSeed() {
   pendingKin.holdVal     = holdMs;
   pendingKin.restVal     = restMs;
   pendingKin.throughVal  = throughMode;
+  pendingKin.startVal    = startMode;
   pendingKin.dirty       = true;
 }
 
@@ -497,6 +519,7 @@ static void pendingMerge() {
     holdMs     = pendingKin.holdVal;
     restMs     = pendingKin.restVal;
     throughMode = pendingKin.throughVal;
+    startMode   = pendingKin.startVal;
     pendingKin.dirty = false;
   }
   portEXIT_CRITICAL(&pendingMux);
@@ -516,7 +539,13 @@ class CharCB : public BLECharacteristicCallbacks {
     };
 
     // control is runtime-only (not persisted) so it never boots into preview.
-    if (uuid == CH_CONTROL) { control = min((int)(uint8_t)v[0], 3); if (syncRole == ROLE_LEADER) leaderMarkEvent(); return; }
+    if (uuid == CH_CONTROL) { control = min((int)(uint8_t)v[0], (int)CONTROL_OFF);
+                              if (control == CONTROL_OFF) { offTimerArmed = false; chSetU16(chOffTimer, 0); }   // off by hand: the timer is done
+                              if (syncRole == ROLE_LEADER) leaderMarkEvent(); return; }
+    // Auto-off: N minutes from now, 0 cancels. Reads back the whole minutes left (rounded up).
+    if (uuid == CH_OFFTIMER) { uint16_t mins = min((int)u16(), (int)OFF_TIMER_MAX_MIN);
+                               offTimerAtMs = millis() + (uint32_t)mins * 60000UL; offTimerArmed = mins > 0;
+                               chSetU16(c, mins); return; }
     if (uuid == CH_SESSIONCMD) { handleSessionCmd(v); return; }                 // opcode-tagged session command (§6)
 
     bool running  = (control == 1 || control == 2);   // §7: stage kinematic edits mid-run, apply live otherwise
@@ -549,6 +578,7 @@ class CharCB : public BLECharacteristicCallbacks {
     else if (uuid == CH_GETREADY) { uint16_t val = constrain(u16(), 0, 10000); stageU16(getReadyMs, pendingKin.getReadyVal, val); chSetU16(c, val); }
     else if (uuid == CH_HOLD)     { uint16_t val = constrain(u16(), 0, 10000); stageU16(holdMs, pendingKin.holdVal, val); chSetU16(c, val); }
     else if (uuid == CH_THROUGH)  { uint8_t val = min((int)(uint8_t)v[0], 1); stageU8(throughMode, pendingKin.throughVal, val); chSetU8(c, val); }
+    else if (uuid == CH_START)    { uint8_t val = min((int)(uint8_t)v[0], 1); stageU8(startMode, pendingKin.startVal, val); chSetU8(c, val); }
     else if (uuid == CH_REST)     { uint16_t val = constrain(u16(), 0, 20000); stageU16(restMs, pendingKin.restVal, val); chSetU16(c, val); }
     else if (uuid == CH_AIM2WHEN) { uint8_t w = min((int)(uint8_t)v[0], 3);    stageU8(profiles[mode].aim2When, pendingKin.aim2When, w); chSetU8(c, w); }
     // --- cosmetic (immediate; beacon-propagated, §7) ---
@@ -596,9 +626,9 @@ void setupBLE() {
   // GATT handle budget -- the default (15) SILENTLY truncates the table after ~7 characteristics,
   // and the Arduino BLE wrapper does not check the error, so the symptom is a client discovering a
   // short table and rejecting the device as incompatible. Count it exactly whenever a char is added:
-  //   1 (service) + 21 chars x 2 + 2 CCCDs (…0006 control, …0012 follower-status) = 45.
-  // 48 reserved leaves room for 1 more characteristic before this must be raised.
-  BLEService *svc = server->createService(BLEUUID(SVC_UUID), 48);   // 21 chars (…0002-…0016) = 45 handles
+  //   1 (service) + 23 chars x 2 + 2 CCCDs (…0006 control, …0012 follower-status) = 49.
+  // 52 reserved leaves room for 1 more characteristic before this must be raised.
+  BLEService *svc = server->createService(BLEUUID(SVC_UUID), 52);   // 23 chars (…0002-…0018) = 49 handles
 
   auto mk = [&](const char *uuid, uint16_t init, bool twoByte, bool notify = false) {
     uint32_t props = BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE;
@@ -629,9 +659,11 @@ void setupBLE() {
   chAim2When = mk(CH_AIM2WHEN, profiles[mode].aim2When,    false);
   chFollowerStat = mk(CH_FOLLOWERSTAT, 0, false, true);   // …0012 READ + NOTIFY (follower-status)
   mk(CH_SESSIONCMD, 0, false);                            // …0013 WRITE (opcode-tagged session command)
-  mk(CH_FLIP,       flipped, false);                      // …0014 strip orientation (global, device-local)
+  chFlip = mk(CH_FLIP, flipped, false);                      // …0014 strip orientation (global, device-local)
   mk(CH_TAIL,       tailLen, false);                      // …0015 comet tail length (global)
   mk(CH_THROUGH,    throughMode, false);                  // …0016 through-swing style (global)
+  mk(CH_START,      startMode, false);                    // …0018 countdown style (global)
+  chOffTimer = mk(CH_OFFTIMER, 0, true);                  // …0017 auto-off timer, minutes left (runtime)
 
   svc->start();
 
@@ -698,11 +730,12 @@ float puttDownEase(float ph, float release01) {
   return pendular + (lag - pendular) * release01;
 }
 
-// Through-swing progress 0..1 (impact -> finish) and how long it lasts as a multiple of the time it
-// would take at impact speed. Pendulum: a quarter sine, which leaves at full speed and comes to
-// rest, so it needs pi/2 times as long to cover the same distance. Constant: a straight line.
-float throughEase(float ph)   { return throughMode == THROUGH_PENDULUM ? sinf(ph * PI / 2.0f) : ph; }
-float throughStretch()        { return throughMode == THROUGH_PENDULUM ? PI / 2.0f : 1.0f; }
+// Through-swing progress 0..1 (impact -> finish), given the ease the downswing's last leg arrived
+// with. Pendulum: that leg played backwards, so it leaves at impact speed and slows to rest in the
+// same time. Constant: a straight line at impact speed.
+static inline float throughEase(float ph, float downEaseAtMirror) {
+  return throughMode == THROUGH_PENDULUM ? 1.0f - downEaseAtMirror : ph;
+}
 
 // ---------- Static-marker rendering (preview / dot maps) ----------
 // (The blocking comet renderers — addComet/drawComet/drawCometRefs and the runStroke* stroke drivers —
@@ -736,6 +769,7 @@ void loadParams() {
   railsLit   = prefs.getUChar ("rails", railsLit);
   tailLen    = prefs.getUChar ("tail",  tailLen);
   throughMode = prefs.getUChar("thru",  throughMode);
+  startMode   = prefs.getUChar("start", startMode);
   flipped    = prefs.getUChar ("flip",  flipped);
   prefs.getBytes("prof0", &profiles[0], sizeof(Profile));   // unchanged if key absent
   prefs.getBytes("prof1", &profiles[1], sizeof(Profile));
@@ -753,6 +787,7 @@ void loadParams() {
   railsLit   = constrain((int)railsLit, 0, 1);
   tailLen    = constrain((int)tailLen, 0, (int)TAIL_MAX);
   throughMode = constrain((int)throughMode, 0, 1);
+  startMode   = constrain((int)startMode, 0, 1);
   flipped    = constrain((int)flipped, 0, 1);
   for (int m = 0; m < 2; m++) {
     profiles[m].backswingMs = constrain(profiles[m].backswingMs, 100, 5000);
@@ -777,6 +812,7 @@ void saveParams() {
   prefs.putUChar ("rails", railsLit);
   prefs.putUChar ("tail",  tailLen);
   prefs.putUChar ("thru",  throughMode);
+  prefs.putUChar ("start", startMode);
   prefs.putUChar ("flip",  flipped);
   prefs.putBytes("prof0", &profiles[0], sizeof(Profile));
   prefs.putBytes("prof1", &profiles[1], sizeof(Profile));
@@ -811,7 +847,7 @@ void setup() {
 // time follows from the downswing rather than being a setting:
 //   speed at impact = distance * slope / downSegMs,   slope = d(downswing progress)/d(phase) at impact
 //   constant-speed through-swing:  followDur = downSegMs / slope
-//   pendulum through-swing:        followDur = downSegMs / slope * pi/2   (it slows to rest)
+//   pendulum through-swing:        followDur = downSegMs            (the downswing leg mirrored)
 // slope is 1.61 for the putt (Grober) and pi/2 for the full swing, blending to 4 at full lag release.
 // `followMs` (…000d) is therefore only the on/off: 0 = no follow-through.
 uint32_t followDurMs(const Profile &p) {
@@ -823,8 +859,9 @@ uint32_t followDurMs(const Profile &p) {
     downSeg = p.downswingMs - (uint32_t)(p.downswingMs * (dIn / (dIn + dOut)));
     base = PI / 2.0f;
   }
+  if (throughMode == THROUGH_PENDULUM) return downSeg ? downSeg : 1;
   float r = p.release / 100.0f;
-  uint32_t d = (uint32_t)(downSeg / (base + (4.0f - base) * r) * throughStretch());
+  uint32_t d = (uint32_t)(downSeg / (base + (4.0f - base) * r));
   return d ? d : 1;
 }
 
@@ -838,11 +875,38 @@ uint32_t cycleDuration(const Profile &p) {
 static const float FRAME_MS = 8.0f;                       // 125 Hz grid; tightenable toward ~6 ms
 static inline float gridQuantize(float u) { return floorf(u / FRAME_MS) * FRAME_MS; }
 
+// Rolling start. The comet approaches from D away on the target side (the mirror of the end of the
+// backswing's first leg: the putt's top, the full swing's red extent) at the steady speed D/T, so the
+// approach takes exactly the leg's time T: a 700 ms putt backswing has a 700 ms approach. It rolls
+// through the green dot with no pause and no change of speed, so the leg must leave the dot at D/T
+// rather than from rest: s + s^2 - s^3 does that (slope 1 at the start, 0 at the end, peaking at
+// 4/3 of the approach speed a third of the way out). The approach overlays the end of the get-ready
+// countdown and never lengthens the cycle; a shorter countdown shows only the last part of it.
+static inline float rollEase(float ph) { return ph + ph * ph - ph * ph * ph; }
+static uint32_t rollLegMs(const Profile &p) {
+  if (mode != MODE_FULL) return p.backswingMs;
+  float dOut = (NUM_LEDS - 1) - CENTER, dIn = (NUM_LEDS - 1) - (CENTER + p.reachLeds);
+  return (uint32_t)(p.backswingMs * (dOut / (dOut + dIn)));
+}
+uint32_t leadInMs(const Profile &p) {
+  if (startMode != START_ROLLING) return 0;
+  return min(rollLegMs(p), (uint32_t)getReadyMs);
+}
+// True while the rolling-start comet is approaching the green dot.
+bool inLeadIn(float u, const Profile &p) { return u < getReadyMs && (getReadyMs - u) <= leadInMs(p); }
+
 // Head position (fractional LED index) at cycle-time u. The putt is Grober's resonant pendulum up to
 // impact (puttBackEase / puttDownEase); the full swing keeps the pre-refactor segment math
 // (runStrokeFull). Both leave impact at arrival speed and follow through per throughMode (see
 // followDurMs). Verified in firmware_tests/golden_kinematics.c.
 float positionAt(float u, const Profile &p) {
+  // Lead-in: a steady approach at the speed the rolling backswing leaves the green dot with.
+  if (inLeadIn(u, p)) {
+    float dist = (mode == MODE_FULL) ? (NUM_LEDS - 1) - CENTER : (float)p.reachLeds;
+    uint32_t leg = rollLegMs(p);
+    return leg ? CENTER - dist * ((getReadyMs - u) / (float)leg) : CENTER;
+  }
+  const bool rolling = (startMode == START_ROLLING);
   float amp = p.reachLeds;
   const uint32_t fd = followDurMs(p);
   if (mode == MODE_FULL) {
@@ -851,18 +915,18 @@ float positionAt(float u, const Profile &p) {
     uint32_t bOut = (uint32_t)(p.backswingMs * (dOut / (dOut + dIn))), bIn = p.backswingMs - bOut;
     uint32_t dBack = (uint32_t)(p.downswingMs * (dIn / (dIn + dOut))), dDown = p.downswingMs - dBack;
     if (u < getReadyMs) return center;                                                   u -= getReadyMs;
-    if (u < bOut)  { float ph = u / (float)bOut;  return center    + (backRed - center)    * easeInOut(ph); } u -= bOut;
+    if (u < bOut)  { float ph = u / (float)bOut;  return center    + (backRed - center)    * (rolling ? rollEase(ph) : easeInOut(ph)); } u -= bOut;
     if (u < bIn)   { float ph = u / (float)bIn;   return backRed   + (backAmber - backRed) * easeInOut(ph); } u -= bIn;
     if (u < p.topHoldMs) return backAmber;                                               u -= p.topHoldMs;
     if (u < dBack) { float ph = u / (float)dBack; return backAmber + (backRed - backAmber)* easeInOut(ph); } u -= dBack;
     if (u < dDown) { float ph = u / (float)dDown; return backRed   + (center - backRed)   * dropEase(ph, p.release / 100.0f); } u -= dDown;
-    if (u < fd) { float ph = u / (float)fd; return center + (folRed - center) * throughEase(ph); }
+    if (u < fd) { float ph = u / (float)fd; return center + (folRed - center) * throughEase(ph, dropEase(1.0f - ph, p.release / 100.0f)); }
     return (fd > 0 ? folRed : center);
   } else {
     if (u < getReadyMs) return CENTER;                                                   u -= getReadyMs;
-    if (u < p.backswingMs) { float ph = u / (float)p.backswingMs; return CENTER + amp * puttBackEase(ph); } u -= p.backswingMs;
+    if (u < p.backswingMs) { float ph = u / (float)p.backswingMs; return CENTER + amp * (rolling ? rollEase(ph) : puttBackEase(ph)); } u -= p.backswingMs;
     if (u < p.downswingMs) { float ph = u / (float)p.downswingMs; return CENTER + amp * (1.0f - puttDownEase(ph, p.release / 100.0f)); } u -= p.downswingMs;
-    if (u < fd)            { float ph = u / (float)fd;            return CENTER - amp * throughEase(ph); }
+    if (u < fd)            { float ph = u / (float)fd;            return CENTER - amp * throughEase(ph, puttDownEase(1.0f - ph, p.release / 100.0f)); }
     return CENTER + (fd > 0 ? -amp : 0.0f);
   }
 }
@@ -870,6 +934,7 @@ float positionAt(float u, const Profile &p) {
 // Travel direction from SEGMENT IDENTITY (not history / not a finite difference) — deterministic
 // at u=0, edges, and zero-velocity turnarounds (plan §3.2). +1 higher index, -1 lower, 0 still.
 int strokeDirAt(float u, const Profile &p) {
+  if (inLeadIn(u, p)) return 1;                                 // approaching in the backswing direction
   float amp = p.reachLeds;
   if (mode == MODE_FULL) {
     float dOut = (NUM_LEDS - 1) - CENTER, dIn = (NUM_LEDS - 1) - (CENTER + amp);
@@ -930,17 +995,27 @@ static void paintRails(const Profile &p) {
   if (mode == MODE_FULL) { leds[NUM_LEDS - 1] = RED_COLOR; leds[0] = RED_COLOR; }
 }
 
+// The purple aiming dot stays lit from its chosen moment until the next rep begins, so it is still
+// on through the rest gap, whether or not the rails are.
+static inline bool aim2InRest(const Profile &p) { return mode == MODE_FULL && p.aim2Enabled; }
+
 // The rest gap between reps. With the rails on, the aim dots stay lit through the gap so the
 // stick never goes fully dark between strokes and you can set up against them; with the rails
 // off it is dark, as it always was. Static, so callers paint it once on entry (see restGapTag).
 void renderRestGap() {
+  const Profile &p = profiles[mode];
   clearLeds();
-  if (railsLit) paintRails(profiles[mode]);
+  if (railsLit) paintRails(p);
+  if (aim2InRest(p)) leds[constrain((int)p.aim2Led, 1, NUM_LEDS - 2)] = AIM2_COLOR;
   showFrame();
 }
 // Frame-skip sentinel for the rest gap, tagged with what was painted so a rails toggle or a
-// brightness change that lands inside the gap still repaints: -2 dark, -(1000 + brightness) rails.
-static inline float restGapTag() { return railsLit ? -(1000.0f + brightness) : -2.0f; }
+// brightness change that lands inside the gap still repaints: -2 dark, -(1000 + brightness) rails,
+// and a further -10000 per aiming-dot position when that dot is lit, so moving it repaints too.
+static inline float restGapTag() {
+  const Profile &p = profiles[mode];
+  return (railsLit ? -(1000.0f + brightness) : -2.0f) - (aim2InRest(p) ? 10000.0f * (p.aim2Led + 1) : 0.0f);
+}
 
 // Draw the whole frame for cycle-time u. Full clear + repaint (no temporal state).
 void renderFrameAt(float u) {
@@ -955,6 +1030,14 @@ void renderFrameAt(float u) {
   // Get-ready countdown (u < getReadyMs): pulse the green impact LED smoothly at 1 Hz ("3-2-1-go")
   // over the lit aim dots — no moving comet yet. Closed-form in u (was the blocking countdownPulses),
   // so every node renders the identical pulse at the shared instant.
+  if (inLeadIn(u, p)) {
+    // Rolling start: the comet comes in over the rails, and the green dot is repainted last so it
+    // stays green as the comet passes through it.
+    drawCometAnalytic(positionAt(u, p), strokeDirAt(u, p), 0, NUM_LEDS - 1);
+    if (centerIdx >= 0 && centerIdx < NUM_LEDS) leds[centerIdx] = BALL_COLOR;
+    showFrame();
+    return;
+  }
   if (u < getReadyMs) {
     float local = u - floorf(u / 1000.0f) * 1000.0f;      // ms into the current 1 s pulse
     float lvl   = sinf((local / 1000.0f) * PI);           // smooth 0 -> 1 -> 0
@@ -996,10 +1079,50 @@ static float lastFrameU = -1.0f;
 void invalidateFrameSkip() { lastFrameU = -1.0f; syncInvalidateFollowerFrameSkip(); }
 static uint8_t  renderPrevControl = 0xFF;
 
+// Off (control 4): blank the strip and drop the CPU from 240 to 80 MHz, the lowest clock the BLE and
+// ESP-NOW radios run at, so the stick keeps answering and can be turned back on. On the Dig2go the
+// relay also cuts the strip's 5V, which removes the LEDs' standby current; a generic ESP32 has no
+// such switch, so there the dark strip still draws its standby current. Idempotent: call every pass.
+void setLowPower(bool off) {
+  static bool lowPower = false;
+  if (off == lowPower) return;
+  lowPower = off;
+  if (off) {
+    clearLeds(); showFrame();           // latch black at full clock, before the relay opens
+#ifdef LED_POWER_PIN
+    digitalWrite(LED_POWER_PIN, !LED_POWER_ON);
+#endif
+    setCpuFrequencyMhz(80);
+  } else {
+    setCpuFrequencyMhz(240);
+#ifdef LED_POWER_PIN
+    digitalWrite(LED_POWER_PIN, LED_POWER_ON);
+    delay(20);                          // let the strip's supply settle before the first frame
+#endif
+    invalidateFrameSkip();              // whatever was on the strip is gone: repaint
+  }
+}
+
+// Auto-off timer (…0017). Runs on the stick that was written to; in a synced set that is the leader,
+// and its off state reaches the followers through the beacon like any other control change.
+void serviceOffTimer() {
+  if (!offTimerArmed) return;
+  int32_t leftMs = (int32_t)(offTimerAtMs - millis());
+  static uint16_t shownMin = 0xFFFF;
+  if (leftMs <= 0) {
+    offTimerArmed = false; shownMin = 0xFFFF; chSetU16(chOffTimer, 0);
+    control = CONTROL_OFF; notifyControl();
+    if (syncRole == ROLE_LEADER) leaderMarkEvent();
+    return;
+  }
+  uint16_t mins = (uint16_t)((leftMs + 59999) / 60000);
+  if (mins != shownMin) { shownMin = mins; chSetU16(chOffTimer, mins); }   // keep the readable value current
+}
+
 void loop() {
   // Debounced persist, GATED TO IDLE so a flash cache-stall never lands mid-stroke (plan §3.5).
   // Followers hold live params in RAM and never commit (plan §3.5), so gate on standalone/leader.
-  if (paramsDirty && control == 0 && syncRole != ROLE_FOLLOWER && millis() - lastWriteMs > 1500) {
+  if (paramsDirty && (control == 0 || control == CONTROL_OFF) && syncRole != ROLE_FOLLOWER && millis() - lastWriteMs > 1500) {
     paramsDirty = false; saveParams();
   }
 
@@ -1015,7 +1138,9 @@ void loop() {
     return;
   }
 
+  serviceOffTimer();
   uint8_t c = control;
+  setLowPower(c == CONTROL_OFF);
   // Not running (idle/preview): flush any staged kinematic edits to the live globals so preview/next-run
   // and the debounced NVS save see the latest values (§7).
   if (c != 1 && c != 2 && pendingKin.dirty) pendingMerge();
@@ -1070,6 +1195,10 @@ void loop() {
     if (flipDirty) saveFlipNow();
     renderDotMap();                     // includes the purple dot when enabled, so it can be placed live
     delay(30);
+  } else if (c == CONTROL_OFF) {        // off: setLowPower() already blanked the strip; just idle slowly
+    renderPrevControl = 0xFF;
+    if (flipDirty) saveFlipNow();
+    delay(100);
   } else {                              // idle: dim center marker so you can line up
     renderPrevControl = 0xFF;
     if (flipDirty) saveFlipNow();

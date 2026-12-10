@@ -64,6 +64,8 @@ static const int64_t OFFSET_SNAP_US      = 3000;     // beyond this, snap (first
 // Deferred actions: SET in the RX callback (core 0), PERFORMED in loop() (core 1, the radio owner).
 static volatile bool pendingRevert = false;     // #1: WiFi teardown must NOT run in the RX callback
 static volatile bool identifyPending = false;   // #5: identifyBlink() (720ms) must NOT run in the callback
+static volatile bool reversePending = false;    // a relayed "reverse your strip": NVS + BLE value belong on core 1
+static volatile uint8_t lastReverseSeq = 0;     // the leader repeats each request; act on a sequence number once
 static volatile bool disbandPending = false;    // #4/#6: disband beacon-storm + teardown belong on core 1
 static volatile bool statusDirty = false;       // #1: the …0012 BLE notify must NOT run in the RX callback
 
@@ -131,6 +133,21 @@ void syncIdentifyFollower(const uint8_t mac[6]) {
   if (syncRole != ROLE_LEADER || !wifiUp) return;
   uint8_t pkt[8] = { 'I', 'D', mac[0], mac[1], mac[2], mac[3], mac[4], mac[5] };
   esp_now_send(BROADCAST_ADDR, pkt, sizeof(pkt));
+}
+
+// Leader -> every follower: turn your strip end for end. Orientation is device-local and stays out
+// of the beacon (a leader must never impose its own orientation), and a follower is BLE-quiet, so
+// this explicit relayed toggle is the only way to turn a follower round without disbanding the set.
+// Sent three times under one sequence number, since a lost toggle looks like a dead button and a
+// doubled one like no change.
+void syncReverseFollowers() {
+  if (syncRole != ROLE_LEADER || !wifiUp) return;
+  static uint8_t seq = 0;
+  uint8_t next = (uint8_t)esp_random();
+  if (next == seq || next == 0) next = (uint8_t)(seq + 1) ? (uint8_t)(seq + 1) : 1;
+  seq = next;
+  uint8_t pkt[6] = { 'F', 'L', (uint8_t)(sessionId & 0xff), (uint8_t)(sessionId >> 8), seq, 0 };
+  for (int i = 0; i < 3; i++) { esp_now_send(BROADCAST_ADDR, pkt, sizeof(pkt)); delay(8); }
 }
 
 static void syncWifiDown() {
@@ -227,6 +244,13 @@ static void onSyncRecv(const esp_now_recv_info_t *info, const uint8_t *data, int
     if (memcmp(data + 2, myMac, 6) == 0) identifyPending = true;
     return;
   }
+  // Relayed "reverse your strip", for this session only; the toggle itself runs on core 1.
+  if (syncRole == ROLE_FOLLOWER && len == 6 && data[0] == 'F' && data[1] == 'L') {
+    if ((uint16_t)(data[2] | (data[3] << 8)) == sessionId && data[4] != lastReverseSeq) {
+      lastReverseSeq = data[4]; reversePending = true;
+    }
+    return;
+  }
   if (syncRole != ROLE_FOLLOWER || len < (int)sizeof(SyncBeacon)) return;
   SyncBeacon b; memcpy(&b, data, sizeof(b));
   if (b.magic[0] != 'O' || b.magic[1] != 'T' || b.version != BEACON_VERSION || b.sessionId != sessionId) return;
@@ -252,7 +276,7 @@ static void onSyncRecv(const esp_now_recv_info_t *info, const uint8_t *data, int
   v.params     = b.active;
   v.control    = b.control;
   v.mode       = b.mode;                                  // #2: adopt the leader's mode/getReady/hold/rest
-  v.getReadyMs = b.getReadyMs; v.holdMs = b.holdMs; v.restMs = b.restMs; v.throughMode = b.throughMode;
+  v.getReadyMs = b.getReadyMs; v.holdMs = b.holdMs; v.restMs = b.restMs; v.throughMode = b.throughMode; v.startMode = b.startMode;
   v.brightness = b.brightness; v.railsLit = b.railsLit; v.tailLen = b.tailLen;
   publishFollower(v);
   lastBeaconRxUs = rx;
@@ -317,7 +341,7 @@ static void applyFollowerParamsFrom(const FollowerPub &fp, float u) {
   tailLen  = fp.tailLen;
   if (!followerKinInit || u < followerLastU) {                 // first synced frame, or a cycle wrap
     mode = fp.mode; getReadyMs = fp.getReadyMs; holdMs = fp.holdMs; restMs = fp.restMs;
-    throughMode = fp.throughMode;
+    throughMode = fp.throughMode; startMode = fp.startMode;
     profiles[mode] = fp.params;                                // whole timeline (kinematic + aim2) at boundary
     followerKinInit = true;
   } else {
@@ -338,6 +362,13 @@ void syncDrainDeferred() {
   // to the few instructions between the test and the clear, and a request landing there simply
   // re-arms the flag and is serviced on the next drain.
   if (identifyPending) { identifyPending = false; identifyBlink(); }
+  if (reversePending) {                 // the same effect as a …0014 write, on a stick with no BLE client
+    reversePending = false;
+    flipped = flipped ? 0 : 1;
+    chSetU8(chFlip, flipped);           // so a client that connects after the set disbands reads the truth
+    saveFlipNow();                      // a follower's loop never reaches the idle-gated save
+    syncInvalidateFollowerFrameSkip();
+  }
 }
 
 // One follower render tick: send hello/ping, snapshot the shared state (seqlock), render off the
@@ -365,6 +396,8 @@ void followerRenderStep() {
   int64_t sharedNow = esp_timer_get_time() + appliedOffsetUs;
   float u = (sharedNow < fp.epochUs) ? 0.0f : (sharedNow - fp.epochUs) / 1000.0f;
   applyFollowerParamsFrom(fp, u);
+  setLowPower(fp.control == CONTROL_OFF);                     // the leader's off/on carries the whole set
+  if (fp.control == CONTROL_OFF) { followerLastFrameU = -1.0f; return; }   // setLowPower() blanked the strip
   if (fp.control == 1 || fp.control == 2) {
     if (u < cycleDuration(profiles[mode])) {
       float qu = gridQuantize(u);                             // shared frame grid (§3.4); skip duplicate frames
@@ -395,6 +428,7 @@ static void fillBeacon(SyncBeacon &b, uint8_t flags) {
   b.active = profiles[mode];
   b.mode = mode; b.getReadyMs = getReadyMs; b.holdMs = holdMs; b.restMs = restMs;   // KINEMATIC globals (§7)
   b.throughMode = throughMode;
+  b.startMode = startMode;
   b.brightness = brightness; b.railsLit = railsLit; b.tailLen = tailLen;   // cosmetic globals (§7)
   computeAuthTag(b, b.authTag);                          // keyed MAC over all preceding bytes (§4.2.1)
 }

@@ -15,7 +15,7 @@ struct __attribute__((packed)) SyncBeacon {
   uint8_t  flags;           // bit0 DISBAND
   uint32_t seq;             // monotonic; resets on leader reboot
   int64_t  txEspTimer;      // leader µs captured just before send (§4.3)
-  uint8_t  control;         // 0 idle / 1 loop / 2 single / 3 preview
+  uint8_t  control;         // 0 idle / 1 loop / 2 single / 3 preview / 4 off
   int64_t  epochEspTimer;   // leader-clock start of the CURRENT cycle
   Profile  active;          // authoritative params in effect this cycle (kinematic + aim2)
   uint8_t  mode;            // KINEMATIC globals the follower must adopt or it renders the wrong stroke:
@@ -23,6 +23,7 @@ struct __attribute__((packed)) SyncBeacon {
   uint16_t holdMs;
   uint16_t restMs;
   uint8_t  throughMode;     //   through-swing style feeds positionAt/cycleDuration too (beacon v3)
+  uint8_t  startMode;       //   countdown style feeds positionAt (beacon v4)
   uint8_t  brightness;      // cosmetic global — applied immediately by a follower (§7)
   uint8_t  railsLit;        // cosmetic global — applied immediately
   uint8_t  tailLen;         // cosmetic global — comet tail length, applied immediately (beacon v2)
@@ -31,8 +32,8 @@ struct __attribute__((packed)) SyncBeacon {
 static const uint8_t BEACON_FLAG_DISBAND = 0x01;
 // Bump whenever the layout above changes. A follower drops any other version, so sticks on
 // different firmware refuse to pair (the follower reverts to standalone after T_JOIN) instead of
-// rendering from misread fields. v2 added tailLen; v3 added throughMode.
-static const uint8_t BEACON_VERSION = 3;
+// rendering from misread fields. v2 added tailLen; v3 added throughMode; v4 added startMode.
+static const uint8_t BEACON_VERSION = 4;
 // The wire format must be byte-identical across BOTH builds (dig2go ↔ generic ESP32) — the struct has
 // no board-conditional fields, so it is; this guards the ESP-NOW payload limit and future edits.
 static_assert(sizeof(SyncBeacon) <= 250, "SyncBeacon exceeds the ESP-NOW 250-byte payload limit");
@@ -44,7 +45,7 @@ struct FollowerPub {
   Profile params;
   uint8_t control, mode, brightness, railsLit, tailLen;
   uint16_t getReadyMs, holdMs, restMs;
-  uint8_t throughMode;
+  uint8_t throughMode, startMode;
 };
 
 extern volatile SyncRole syncRole;
@@ -59,6 +60,7 @@ void  syncRevertToStandalone();
 void  syncServiceTimeouts();
 void  syncDrainDeferred();                    // perform RX-callback-deferred actions (revert/identify) on core 1
 void  syncIdentifyFollower(const uint8_t mac[6]);
+void  syncReverseFollowers();                 // leader: tell every follower to turn its strip end for end
 void  syncDeferIdentifySelf();                // queue THIS stick's blink for core 1 (never blink on the BLE task)
 void  syncInvalidateFollowerFrameSkip();      // force the follower render path to repaint next tick
 void  leaderBeaconTick();

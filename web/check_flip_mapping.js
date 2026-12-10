@@ -63,8 +63,8 @@ check("amber crosses centre when reversed",
       `${amberNormal.toFixed(1)} -> ${amberFlipped.toFixed(1)} (centre ${centre.toFixed(1)})`);
 
 check("mirror is an involution", flipIdx(flipIdx(77)) === 77);
-globals.flip = 0;
-check("unreversed is the identity", flipIdx(77) === 77);
+globals.flip = 1;                                          // the orientation a generic stick ships in
+check("the shipped orientation is the identity", flipIdx(77) === 77);
 
 console.log("\n" + (failures ? "WEB FLIP MAPPING FAILED" : "WEB FLIP MAPPING PASSED") +
             ` (${failures} failure${failures === 1 ? "" : "s"})`);

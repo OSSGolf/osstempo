@@ -38,6 +38,10 @@ typedef struct {
 
 /* Global timing (mirrors the .ino globals used by the stroke). */
 static unsigned getReadyMs = 1000, holdMs = 600;
+/* Rolling start (mirrors startMode / leadInMs / inLeadIn in tempo_trainer.ino): the comet approaches
+ * from the target side as the backswing's first leg reflected through the ball, inside the countdown. */
+static int startRolling = 0;
+static unsigned minU(unsigned a, unsigned b) { return a < b ? a : b; }
 
 /* ---- Easing (ported verbatim from tempo_trainer.ino:300-310) ---- */
 static float easeInOut(float ph) { return 0.5f - 0.5f * cosf(ph * (float)M_PI); }
@@ -63,8 +67,8 @@ static float puttDownEase(float ph, float release01) {
 /* ---- Through-swing style (…0016): identical up to impact, differs only after it ---- */
 enum { THROUGH_PENDULUM = 0, THROUGH_CONSTANT = 1 };
 static int throughMode = THROUGH_CONSTANT;
-static float throughEase(float ph) { return throughMode == THROUGH_PENDULUM ? sinf(ph * PI_F / 2.0f) : ph; }
-static float throughStretch(void)  { return throughMode == THROUGH_PENDULUM ? PI_F / 2.0f : 1.0f; }
+/* Pendulum: the downswing's last leg played backwards (pass its ease at 1 - ph). Constant: a line. */
+static float throughEase(float ph, float downEaseAtMirror) { return throughMode == THROUGH_PENDULUM ? 1.0f - downEaseAtMirror : ph; }
 
 /* Follow-through duration (see followDurMs in the .ino). `downSeg` is the segment that arrives at
  * impact: the whole downswing for a putt, the last leg (far end -> ball) for a full swing; `base`
@@ -72,7 +76,8 @@ static float throughStretch(void)  { return throughMode == THROUGH_PENDULUM ? PI
 static unsigned followDur(Profile p, unsigned downSeg, float base) {
     if (p.followMs == 0) return 0;
     float r = p.release / 100.0f;
-    unsigned d = (unsigned)(downSeg / (base + (4.0f - base) * r) * throughStretch());
+    if (throughMode == THROUGH_PENDULUM) return downSeg ? downSeg : 1;
+    unsigned d = (unsigned)(downSeg / (base + (4.0f - base) * r));
     return d ? d : 1;
 }
 static unsigned fullDownLeg(Profile p) {
@@ -84,21 +89,32 @@ static unsigned followDur_full(Profile p) { return followDur(p, fullDownLeg(p), 
 
 /* ---- The pure, stateless renderer kinematics (the Phase-1 core) ---- */
 /* PUTT: center -> +amp (backswing) -> center (downswing, through impact) -> -amp (follow) -> hold. */
+static float rollEase(float ph) { return ph + ph * ph - ph * ph * ph; }
+static unsigned rollLeg_full(Profile p) {
+    float dOut = (NUM_LEDS - 1) - CENTER, dIn = (NUM_LEDS - 1) - (CENTER + (float)p.reachLeds);
+    return (unsigned)(p.backswingMs * (dOut / (dOut + dIn)));
+}
+static unsigned leadIn_putt(Profile p) { return startRolling ? minU(p.backswingMs, getReadyMs) : 0; }
+static unsigned leadIn_full(Profile p) { return startRolling ? minU(rollLeg_full(p), getReadyMs) : 0; }
 static float positionAt_putt(float u, Profile p) {
+    if (u < getReadyMs && getReadyMs - u <= leadIn_putt(p))
+        return CENTER - (float)p.reachLeds * ((getReadyMs - u) / (float)p.backswingMs);
     float amp = (float)p.reachLeds;
     if (u < getReadyMs) return CENTER;                                  u -= getReadyMs;
-    if (u < p.backswingMs) { float ph = u / p.backswingMs; return CENTER + amp * puttBackEase(ph); }
+    if (u < p.backswingMs) { float ph = u / p.backswingMs; return CENTER + amp * (startRolling ? rollEase(ph) : puttBackEase(ph)); }
     u -= p.backswingMs;
     if (u < p.downswingMs) { float ph = u / p.downswingMs; return CENTER + amp * (1.0f - puttDownEase(ph, p.release / 100.0f)); }
     u -= p.downswingMs;
     unsigned fd = followDur_putt(p);
-    if (u < fd)            { float ph = u / fd;            return CENTER - amp * throughEase(ph); }
+    if (u < fd)            { float ph = u / fd;            return CENTER - amp * throughEase(ph, puttDownEase(1.0f - ph, p.release / 100.0f)); }
     return CENTER + (fd > 0 ? -amp : 0.0f);                             /* hold */
 }
 
 /* FULL: center -> red(end) -> amber(top) -> [pause] -> red -> center(impact) -> far end(0) -> hold.
  * Backswing/downswing time is split by distance exactly as runStrokeFull (tempo_trainer.ino:506-528). */
 static float positionAt_full(float u, Profile p) {
+    if (u < getReadyMs && getReadyMs - u <= leadIn_full(p))
+        return CENTER - ((NUM_LEDS - 1) - CENTER) * ((getReadyMs - u) / (float)rollLeg_full(p));
     float amp       = (float)p.reachLeds;
     float center    = CENTER;
     float backRed   = NUM_LEDS - 1;
@@ -112,13 +128,13 @@ static float positionAt_full(float u, Profile p) {
     unsigned dDown = p.downswingMs - dBack;
 
     if (u < getReadyMs) return center;                                  u -= getReadyMs;
-    if (u < bOut)  { float ph = u / (float)bOut;  return center    + (backRed - center)    * easeInOut(ph); } u -= bOut;
+    if (u < bOut)  { float ph = u / (float)bOut;  return center    + (backRed - center)    * (startRolling ? rollEase(ph) : easeInOut(ph)); } u -= bOut;
     if (u < bIn)   { float ph = u / (float)bIn;   return backRed   + (backAmber - backRed) * easeInOut(ph); } u -= bIn;
     if (u < p.topHoldMs) return backAmber;                              u -= p.topHoldMs;
     if (u < dBack) { float ph = u / (float)dBack; return backAmber + (backRed - backAmber) * easeInOut(ph); } u -= dBack;
     if (u < dDown) { float ph = u / (float)dDown; return backRed   + (center - backRed)    * dropEase(ph, p.release / 100.0f); } u -= dDown;
     unsigned fd = followDur_full(p);
-    if (u < fd) { float ph = u / (float)fd; return center + (folRed - center) * throughEase(ph); } u -= fd;
+    if (u < fd) { float ph = u / (float)fd; return center + (folRed - center) * throughEase(ph, dropEase(1.0f - ph, p.release / 100.0f)); } u -= fd;
     return (fd > 0 ? folRed : center);                                  /* hold */
 }
 
@@ -211,13 +227,56 @@ int main(void) {
       for (int i = 0; i < 4; i++) before[i] = positionAt_putt(ts[i], putt);
       throughMode = THROUGH_PENDULUM;
       for (int i = 0; i < 4; i++) check("identical before impact", positionAt_putt(ts[i], putt), before[i], 0.0f);
-      check("pendulum through = 316 ms", (float)followDur_putt(putt), 316.0f, 0.5f);
+      check("pendulum through = the downswing time", (float)followDur_putt(putt), (float)putt.downswingMs, 0.0f);
+      check("pendulum through (full) = the downswing's last leg", (float)followDur_full(full), (float)fullDownLeg(full), 0.0f);
+      { const float imp = getReadyMs + putt.backswingMs + putt.downswingMs;      /* mirrored through the ball */
+        for (float d = 20; d < putt.downswingMs; d += 75)
+          check("pendulum through mirrors the downswing", positionAt_putt(imp + d, putt), 2.0f * CENTER - positionAt_putt(imp - d, putt), 0.02f); }
       check("follow end = -amp", positionAt_putt(getReadyMs + putt.backswingMs + putt.downswingMs + followDur_putt(putt) - 0.001f, putt), CENTER - putt.reachLeds, 0.05f);
       checkFollowSpeed("PUTT", positionAt_putt, putt, getReadyMs + putt.backswingMs + putt.downswingMs, followDur_putt(putt));
       checkFollowSpeed("FULL", positionAt_full, full, getReadyMs + full.backswingMs + full.topHoldMs + full.downswingMs, followDur_full(full));
       checkContinuity("PUTT", positionAt_putt, putt, cycleDuration_putt(putt));
       checkContinuity("FULL", positionAt_full, full, cycleDuration_full(full));
       throughMode = THROUGH_CONSTANT; }
+
+    /* Rolling start: the comet comes in from the target side at a steady speed and rolls through the
+     * ball into the backswing with no pause; the top, the downswing and the cycle length are untouched. */
+    printf("ROLLING start:\n");
+    { const float g = (float)getReadyMs, h = 0.5f;
+      const float top = g + putt.backswingMs;
+      float ref[4]; const float ts[4] = { top, top + 100, top + 250, top + 500 };   /* top, downswing, follow */
+      for (int i = 0; i < 4; i++) ref[i] = positionAt_putt(ts[i], putt);
+      unsigned cd = cycleDuration_putt(putt);
+      startRolling = 1;
+      for (int i = 0; i < 4; i++) check("top and downswing unchanged", positionAt_putt(ts[i], putt), ref[i], 0.0f);
+      check("cycle length unchanged", (float)cycleDuration_putt(putt), (float)cd, 0.0f);
+      check("putt: appears at -amp", positionAt_putt(g - leadIn_putt(putt), putt), CENTER - putt.reachLeds, 0.1f);
+      check("putt: at the ball as the backswing starts", positionAt_putt(g - 0.001f, putt), CENTER, 0.05f);
+      check("putt: before the lead-in it waits at the ball", positionAt_putt(g - leadIn_putt(putt) - 1.0f, putt), CENTER, 0.0f);
+      check("putt: the approach lasts one backswing", (float)leadIn_putt(putt), (float)putt.backswingMs, 0.0f);
+      { const float v0 = (float)putt.reachLeds / putt.backswingMs;                /* LEDs per ms */
+        for (float d = 2; d <= 400; d += 99) {                       /* steady all the way in */
+          float vin = (positionAt_putt(g - d + h, putt) - positionAt_putt(g - d - h, putt)) / (2 * h);
+          check("putt: steady approach speed", vin, v0, 0.002f);
+        }
+        float vout = (positionAt_putt(g + 1 + h, putt) - positionAt_putt(g + 1 - h, putt)) / (2 * h);
+        check("putt: no pause at the ball (same speed leaving it)", vout, v0, 0.002f); }
+      check("putt: backswing still ends at the top", positionAt_putt(top - 0.001f, putt), CENTER + putt.reachLeds, 0.05f);
+      check("full: appears at the far end", positionAt_full(g - leadIn_full(full), full), 0.0f, 0.5f);
+      check("full: at the ball as the backswing starts", positionAt_full(g - 0.001f, full), CENTER, 0.05f);
+      { float vin  = (positionAt_full(g - 2 + h, full) - positionAt_full(g - 2 - h, full)) / (2 * h);
+        float vout = (positionAt_full(g + 2 + h, full) - positionAt_full(g + 2 - h, full)) / (2 * h);
+        check("full: no pause at the ball", vout, vin, 0.005f);
+        check("full: moving at the ball", vin > 0.05f ? 1.0f : 0.0f, 1.0f, 0.0f); }
+      { float maxStep = 0;                                           /* from its appearance on, no jump */
+        for (float u = g - leadIn_putt(putt); u < cycleDuration_putt(putt); u += 1.0f) {
+          float st = fabsf(positionAt_putt(u + 1.0f, putt) - positionAt_putt(u, putt)); if (st > maxStep) maxStep = st; }
+        check("putt: continuous from appearance to finish", maxStep > 3.0f ? maxStep : 0.0f, 0.0f, 0.0f); }
+      { unsigned keep = getReadyMs; getReadyMs = 300;                /* countdown shorter than the approach */
+        check("short countdown: lead-in is clipped to it", (float)leadIn_putt(putt), 300.0f, 0.0f);
+        check("short countdown: still meets the ball", positionAt_putt(299.999f, putt), CENTER, 0.05f);
+        getReadyMs = keep; }
+      startRolling = 0; }
 
     /* Statelessness: same u twice ⇒ identical (no history). */
     check("stateless putt repeat", positionAt_putt(1234, putt), positionAt_putt(1234, putt), 0.0f);
