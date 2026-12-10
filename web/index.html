@@ -454,7 +454,8 @@
   <div class="card">
     <div class="section-label">Tempo</div>
     <!-- Pro tempo: one picker per mode, each shown only in its mode (filled from PRO_TEMPOS). The
-         selection is derived from that mode's profile, never stored (see showProTempo). -->
+         selection is derived from that mode's profile; the last pick only breaks ties between entries
+         with identical values (see showProTempo). -->
     <div class="ctl putt-only">
       <div class="ctl-head"><span class="name">Pro tempo<span class="hint">backswing / time to impact</span></span></div>
       <select id="proTempo" aria-label="Pro tempo"></select>
@@ -943,17 +944,18 @@ const PRO_TEMPOS = {
       { id: "normanShort", label: "Greg Norman, short putts",   back: 620, down: 300 },
       { id: "normanLong",  label: "Greg Norman, long putts",    back: 630, down: 290 },
     ] },
-    // Fastest to slowest total. Scheffler's long putts have exactly Spieth's values, so they share
-    // that entry (entries are unique per mode; see the check below).
+    // Fastest to slowest total; Spieth and Scheffler's long putts have identical values, each its own
+    // entry (the selection tie-break in showProTempo tells them apart).
     { label: "Reported (sources not verified)", entries: [
-      { id: "mcilroy",        label: "Rory McIlroy",                                       back: 460, down: 240 },
-      { id: "schefflerShort", label: "Scottie Scheffler, short putts",              back: 475, down: 300 },
-      { id: "woods300",       label: "Tiger Woods 2",                                      back: 550, down: 240 },
-      { id: "faxon",          label: "Brad Faxon, 12 ft",                           back: 565, down: 280 },
-      { id: "dechambeauPutt", label: "Bryson DeChambeau, arm-lock",                 back: 585, down: 295 },
-      { id: "smithPutt",      label: "Cameron Smith",                               back: 625, down: 313 },
-      { id: "spieth",         label: "Jordan Spieth, Scottie Scheffler long putts", back: 640, down: 320 },
-      { id: "kenyon",         label: "Phil Kenyon tour benchmark",                         back: 660, down: 330 },
+      { id: "mcilroy",        label: "Rory McIlroy",                   back: 460, down: 240 },
+      { id: "schefflerShort", label: "Scottie Scheffler, short putts", back: 475, down: 300 },
+      { id: "woods300",       label: "Tiger Woods 2",                  back: 550, down: 240 },
+      { id: "faxon",          label: "Brad Faxon, 12 ft",              back: 565, down: 280 },
+      { id: "dechambeauPutt", label: "Bryson DeChambeau, arm-lock",    back: 585, down: 295 },
+      { id: "smithPutt",      label: "Cameron Smith",                  back: 625, down: 313 },
+      { id: "spieth",         label: "Jordan Spieth",                  back: 640, down: 320 },
+      { id: "schefflerLong",  label: "Scottie Scheffler, long putts",  back: 640, down: 320 },
+      { id: "kenyon",         label: "Phil Kenyon tour benchmark",     back: 660, down: 330 },
     ] },
   ] },
   1: { sel: "proTempoFull", groups: [
@@ -966,21 +968,22 @@ const PRO_TEMPOS = {
       { id: "eliteWomenDriver", label: "Elite women · driver",  back: 890, down: 280, top: 0 },
       { id: "conners",          label: "Corey Conners",         back: 937, down: 262, top: 0 },
     ] },
-    // Fastest to slowest. Tiger is listed at 21/7 by one source and 24/8 by another (Tiger Woods 2 / 1);
-    // he joins those groups rather than getting entries of his own, which would duplicate their values.
+    // Fastest to slowest. Tiger is listed at 21/7 by one source and 24/8 by another (Tiger Woods 2 / 1):
+    // his 21/7 entry repeats that group's values, his 24/8 one is part of that group's label.
     { label: "Tour Tempo (coaching frame counts)", entries: [
-      { id: "tempo18", label: "Bryson DeChambeau",                                   back: 600, down: 200, top: 0 },
-      { id: "tempo21", label: "Jack Nicklaus, Ben Hogan, Gary Player, Tiger Woods 2", back: 700, down: 233, top: 0 },
-      { id: "tempo24", label: "Tiger Woods 1, Ernie Els, Fred Couples",               back: 800, down: 267, top: 0 },
-      { id: "tempo27", label: "Ben Crenshaw, David Toms, Bobby Jones",                back: 900, down: 300, top: 0 },
+      { id: "tempo18", label: "Bryson DeChambeau",                      back: 600, down: 200, top: 0 },
+      { id: "tempo21", label: "Jack Nicklaus, Ben Hogan, Gary Player",  back: 700, down: 233, top: 0 },
+      { id: "woods21", label: "Tiger Woods 2",                          back: 700, down: 233, top: 0 },
+      { id: "tempo24", label: "Tiger Woods 1, Ernie Els, Fred Couples", back: 800, down: 267, top: 0 },
+      { id: "tempo27", label: "Ben Crenshaw, David Toms, Bobby Jones",  back: 900, down: 300, top: 0 },
     ] },
     // Fastest to slowest total (backswing + pause + downswing).
     { label: "Reported (sources not verified)", entries: [
-      { id: "rahm",        label: "Jon Rahm",                 back: 630,  down: 200, top: 0 },
-      { id: "mcilroyFull", label: "Rory McIlroy",             back: 615,  down: 230, top: 0 },
+      { id: "rahm",        label: "Jon Rahm",          back: 630,  down: 200, top: 0 },
+      { id: "mcilroyFull", label: "Rory McIlroy",      back: 615,  down: 230, top: 0 },
       { id: "scheffler",   label: "Scottie Scheffler", back: 775,  down: 240, top: 0 },
       { id: "smithFull",   label: "Cameron Smith",     back: 925,  down: 250, top: 125 },
-      { id: "matsuyama",   label: "Hideki Matsuyama",         back: 1015, down: 240, top: 200 },
+      { id: "matsuyama",   label: "Hideki Matsuyama",  back: 1015, down: 240, top: 200 },
       { id: "young",       label: "Cameron Young",     back: 1050, down: 240, top: 250 },
       { id: "im",          label: "Sungjae Im",        back: 1150, down: 260, top: 200 },
     ] },
@@ -990,14 +993,14 @@ const PRO_TEMPOS = {
 const hasTopPause = m => m === 1;
 const pauseText = ms => ms > 0 ? ` · ${ms} ms pause` : "";
 const proTempoEntries = m => PRO_TEMPOS[m].groups.flatMap(g => g.entries);
+// The entry last picked in each mode, in memory only: it breaks ties between entries with identical
+// values in showProTempo, and never makes a non-matching entry show as picked.
+const proTempoPicked = { 0: null, 1: null };
 for (const m of [0, 1]) {
   const { sel: id, groups } = PRO_TEMPOS[m], sel = $(id);
-  // The selection is derived from the values (showProTempo), so within a mode no two entries may share
-  // backswing, downswing and top pause (or an id): the later one could never show as picked.
-  for (const key of [t => t.id, t => `${t.back}/${t.down}/${t.top}`]) {
-    const keys = proTempoEntries(m).map(key);
-    console.assert(new Set(keys).size === keys.length, `PRO_TEMPOS[${m}]: duplicate entry`, keys.filter((k, i) => keys.indexOf(k) !== i));
-  }
+  // Values may repeat (one entry per player), but ids are the option values and must be unique per mode.
+  const ids = proTempoEntries(m).map(t => t.id);
+  console.assert(new Set(ids).size === ids.length, `PRO_TEMPOS[${m}]: duplicate id`, ids.filter((x, i) => ids.indexOf(x) !== i));
   const custom = new Option("", "custom"); custom.disabled = true;      // shown, never picked
   sel.add(custom);
   for (const g of groups) {
@@ -1009,6 +1012,7 @@ for (const m of [0, 1]) {
   sel.addEventListener("change", () => {
     const t = proTempoEntries(m).find(x => x.id === sel.value);
     if (!t) return;
+    proTempoPicked[m] = t.id;
     const p = profiles[m];
     p.back = t.back; p.down = t.down;
     if (hasTopPause(m)) p.top = t.top;
@@ -1018,12 +1022,14 @@ for (const m of [0, 1]) {
     if (hasTopPause(m)) queueWrite(CH.top, p.top, true);
   });
 }
-// The selection is derived from each mode's profile, never stored: an entry whose values match shows
-// as picked, anything else (a nudged slider, a stick's own values) reads as Custom with the live values.
+// The selection is derived from each mode's profile: an entry whose values match shows as picked
+// (when several match, the last-picked one if it is among them, else the first in list order);
+// anything else (a nudged slider, a stick's own values) reads as Custom with the live values.
 function showProTempo() {
   for (const m of [0, 1]) {
     const p = profiles[m], sel = $(PRO_TEMPOS[m].sel), custom = sel.options[0], pause = hasTopPause(m);
-    const hit = proTempoEntries(m).find(t => t.back === p.back && t.down === p.down && (!pause || p.top === t.top));
+    const hits = proTempoEntries(m).filter(t => t.back === p.back && t.down === p.down && (!pause || p.top === t.top));
+    const hit = hits.find(t => t.id === proTempoPicked[m]) ?? hits[0];
     custom.textContent = `Custom · ${p.back} / ${p.down} ms${pause ? pauseText(p.top) : ""}`;
     custom.hidden = !!hit;
     sel.value = hit ? hit.id : "custom";

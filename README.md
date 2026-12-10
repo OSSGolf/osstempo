@@ -376,20 +376,21 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
   (PING ENSO, club not stated).
   *Tour Tempo (coaching frame counts)*, fastest to slowest: Novosel's 18/6, 21/7, 24/8 and 27/9
   frames at 30 fps, 600 / 200, 700 / 233, 800 / 267 and 900 / 300 ms, with the pros named as
-  published (not lab-measured): Bryson DeChambeau at 18/6, and Tiger Woods both at 21/7 ("Tiger
-  Woods 2") and 24/8 ("Tiger Woods 1"), as two sources list him. Both pickers end with a *Reported
-  (sources not verified)* section of user-supplied figures (ranges at their midpoints),
+  published (not lab-measured): Bryson DeChambeau at 18/6, Tiger Woods 1 in the 24/8 group, and a
+  separate Tiger Woods 2 entry at 21/7 (two sources list him differently). Both pickers end with a
+  *Reported (sources not verified)* section of user-supplied figures (ranges at their midpoints),
   fastest to slowest total. Putt: Rory McIlroy 460 / 240 ms, Scottie Scheffler short putts
   475 / 300, Tiger Woods 2 550 / 240, Brad Faxon 12 ft 565 / 280, Bryson DeChambeau arm-lock
-  585 / 295, Cameron Smith 625 / 313, Jordan Spieth and Scottie Scheffler long putts 640 / 320 (one
-  entry, as their values are identical) and Phil Kenyon's tour benchmark 660 / 330. Full swing: Jon Rahm 630 / 200 ms, Rory McIlroy 615 / 230,
-  Scottie Scheffler 775 / 240, then Cameron Smith, Hideki Matsuyama (1015 / 240 ms with a 200 ms
-  pause), Cameron Young and Sungjae Im, which also set their reported top pause. Measured and Tour
-  Tempo entries set the top pause to 0, since no study measured one; the pause slider stays as a
-  practice aid, and "Custom" shows it ("Custom · 900 / 300 ms · 150 ms pause"). No two entries in a
-  picker share the same values (the page asserts it on load), since the selection is derived from
-  them. The full-swing default is Tour Tempo 24/8: 800 / 267 ms, no pause. Backswing and downswing
-  stay independent there.
+  585 / 295, Cameron Smith 625 / 313, Jordan Spieth 640 / 320, Scottie Scheffler long putts
+  640 / 320 and Phil Kenyon's tour benchmark 660 / 330. Full swing: Jon Rahm 630 / 200 ms, Rory
+  McIlroy 615 / 230, Scottie Scheffler 775 / 240, then Cameron Smith, Hideki Matsuyama (1015 / 240 ms
+  with a 200 ms pause), Cameron Young and Sungjae Im, which also set their reported top pause.
+  Measured and Tour Tempo entries set the top pause to 0, since no study measured one; the pause
+  slider stays as a practice aid, and "Custom" shows it ("Custom · 900 / 300 ms · 150 ms pause").
+  Every player has an entry of their own, even where two share the same values; the picker then
+  shows the one last picked (or the first in the list), and any other values read as "Custom". The
+  full-swing default is Tour Tempo 24/8: 800 / 267 ms, no pause. Backswing and downswing stay
+  independent there.
 - **iOS app** (SwiftUI + CoreBluetooth) in the
   [osstempo-ios repo](https://github.com/OSSGolf/osstempo-ios) —
   native controller with numeric tuning (tap to type or hold to adjust), per-value
