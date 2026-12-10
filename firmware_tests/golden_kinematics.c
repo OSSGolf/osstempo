@@ -65,18 +65,27 @@ static float puttDownEase(float ph, float release01) {
 }
 
 /* ---- Through-swing style (…0016): identical up to impact, differs only after it ---- */
-enum { THROUGH_PENDULUM = 0, THROUGH_CONSTANT = 1 };
+enum { THROUGH_PENDULUM = 0, THROUGH_CONSTANT = 1, THROUGH_LONG = 2 };
 static int throughMode = THROUGH_CONSTANT;
-/* Pendulum: the downswing's last leg played backwards (pass its ease at 1 - ph). Constant: a line. */
-static float throughEase(float ph, float downEaseAtMirror) { return throughMode == THROUGH_PENDULUM ? 1.0f - downEaseAtMirror : ph; }
+static const float LONG_FINISH_STRETCH = 1.5f;
+/* Pendulum (and the long finish, its stretch): the downswing's last leg played backwards (pass its
+ * ease at 1 - ph). Constant: a line. */
+static float throughEase(float ph, float downEaseAtMirror) { return throughMode == THROUGH_CONSTANT ? ph : 1.0f - downEaseAtMirror; }
+/* Long-finish stretch k (longFinishK in the .ino), putt only: time and length both scale by k, capped
+ * so the finish CENTER - k * reach stays on the strip. 1 for every other style. */
+static float longK_putt(Profile p) {
+    if (throughMode != THROUGH_LONG || p.reachLeds == 0) return 1.0f;
+    return fminf(LONG_FINISH_STRETCH, CENTER / (float)p.reachLeds);
+}
 
 /* Follow-through duration (see followDurMs in the .ino). `downSeg` is the segment that arrives at
  * impact: the whole downswing for a putt, the last leg (far end -> ball) for a full swing; `base`
- * is that segment's progress slope at impact. followMs is only the on/off. */
-static unsigned followDur(Profile p, unsigned downSeg, float base) {
+ * is that segment's progress slope at impact; `k` the long-finish stretch (1 for a full swing).
+ * followMs is only the on/off. */
+static unsigned followDur(Profile p, unsigned downSeg, float base, float k) {
     if (p.followMs == 0) return 0;
     float r = p.release / 100.0f;
-    if (throughMode == THROUGH_PENDULUM) return downSeg ? downSeg : 1;
+    if (throughMode != THROUGH_CONSTANT) { unsigned d = (unsigned)(downSeg * k); return d ? d : 1; }
     unsigned d = (unsigned)(downSeg / (base + (4.0f - base) * r));
     return d ? d : 1;
 }
@@ -84,11 +93,11 @@ static unsigned fullDownLeg(Profile p) {
     float dOut = (NUM_LEDS - 1) - CENTER, dIn = (NUM_LEDS - 1) - (CENTER + (float)p.reachLeds);
     return p.downswingMs - (unsigned)(p.downswingMs * (dIn / (dIn + dOut)));
 }
-static unsigned followDur_putt(Profile p) { return followDur(p, p.downswingMs, GROBER_IMPACT_SLOPE); }
-static unsigned followDur_full(Profile p) { return followDur(p, fullDownLeg(p), PI_F / 2.0f); }
+static unsigned followDur_putt(Profile p) { return followDur(p, p.downswingMs, GROBER_IMPACT_SLOPE, longK_putt(p)); }
+static unsigned followDur_full(Profile p) { return followDur(p, fullDownLeg(p), PI_F / 2.0f, 1.0f); }
 
 /* ---- The pure, stateless renderer kinematics (the Phase-1 core) ---- */
-/* PUTT: center -> +amp (backswing) -> center (downswing, through impact) -> -amp (follow) -> hold. */
+/* PUTT: center -> +amp (backswing) -> center (downswing, through impact) -> -k*amp (follow) -> hold. */
 static float rollEase(float ph) { return ph + ph * ph - ph * ph * ph; }
 static unsigned rollLeg_full(Profile p) {
     float dOut = (NUM_LEDS - 1) - CENTER, dIn = (NUM_LEDS - 1) - (CENTER + (float)p.reachLeds);
@@ -106,8 +115,9 @@ static float positionAt_putt(float u, Profile p) {
     if (u < p.downswingMs) { float ph = u / p.downswingMs; return CENTER + amp * (1.0f - puttDownEase(ph, p.release / 100.0f)); }
     u -= p.downswingMs;
     unsigned fd = followDur_putt(p);
-    if (u < fd)            { float ph = u / fd;            return CENTER - amp * throughEase(ph, puttDownEase(1.0f - ph, p.release / 100.0f)); }
-    return CENTER + (fd > 0 ? -amp : 0.0f);                             /* hold */
+    float finish = amp * longK_putt(p);
+    if (u < fd)            { float ph = u / fd;            return CENTER - finish * throughEase(ph, puttDownEase(1.0f - ph, p.release / 100.0f)); }
+    return CENTER + (fd > 0 ? -finish : 0.0f);                          /* hold */
 }
 
 /* FULL: center -> red(end) -> amber(top) -> [pause] -> red -> center(impact) -> far end(0) -> hold.
@@ -237,6 +247,60 @@ int main(void) {
       checkFollowSpeed("FULL", positionAt_full, full, getReadyMs + full.backswingMs + full.topHoldMs + full.downswingMs, followDur_full(full));
       checkContinuity("PUTT", positionAt_putt, putt, cycleDuration_putt(putt));
       checkContinuity("FULL", positionAt_full, full, cycleDuration_full(full));
+      throughMode = THROUGH_CONSTANT; }
+
+    /* Long finish (1.5x): the pendulum finish stretched by k in time and length alike, so it still
+     * leaves the ball at impact speed; k shrinks so the finish stays on the strip. Full swing: = pendulum. */
+    printf("LONG finish:\n");
+    { const float imp = getReadyMs + putt.backswingMs + putt.downswingMs;
+      float before[4]; const float ts[4] = { 1100, 1400, 1700, 1974 };
+      for (int i = 0; i < 4; i++) before[i] = positionAt_putt(ts[i], putt);
+      throughMode = THROUGH_PENDULUM;
+      unsigned pendFd = followDur_putt(putt);
+      float pend[8]; for (int i = 0; i < 8; i++) pend[i] = positionAt_putt(imp + i * 40.0f, putt);
+      throughMode = THROUGH_LONG;
+      for (int i = 0; i < 4; i++) check("identical before impact", positionAt_putt(ts[i], putt), before[i], 0.0f);
+      check("k = 1.5 at reach 23", longK_putt(putt), 1.5f, 0.0f);
+      check("long through = 1.5 x the downswing", (float)followDur_putt(putt), (float)(unsigned)(putt.downswingMs * 1.5f), 0.0f);
+      check("long through = 1.5 x pendulum (ms)", (float)followDur_putt(putt), 1.5f * pendFd, 1.0f);
+      { unsigned fd = followDur_putt(putt);
+        check("finish = CENTER - 1.5 amp", positionAt_putt(imp + fd - 0.001f, putt), CENTER - 1.5f * putt.reachLeds, 0.05f);
+        check("hold at CENTER - 1.5 amp", positionAt_putt(imp + fd + 100.0f, putt), CENTER - 1.5f * putt.reachLeds, 0.0f);
+        checkFollowSpeed("PUTT long", positionAt_putt, putt, imp, fd); }
+      for (int i = 1; i < 8; i++)                     /* the pendulum through-swing, scaled by k on both axes */
+        check("long = pendulum stretched 1.5x", positionAt_putt(imp + i * 40.0f * 1.5f, putt) - CENTER, 1.5f * (pend[i] - CENTER), 0.05f);
+      { Profile lag = putt; lag.release = 60;
+        checkFollowSpeed("PUTT long lag60", positionAt_putt, lag, imp, followDur_putt(lag)); }
+      checkContinuity("PUTT long", positionAt_putt, putt, cycleDuration_putt(putt));
+      check("cycle uses the long through", (float)cycleDuration_putt(putt),
+            (float)(getReadyMs + putt.backswingMs + putt.downswingMs + followDur_putt(putt) + holdMs), 0.0f);
+      { Profile off = putt; off.followMs = 0;
+        check("follow off = no through", (float)followDur_putt(off), 0.0f, 0.0f);
+        check("follow off = stays at ball", positionAt_putt(imp + 50, off), CENTER, 0.0f); }
+      /* A long reach: 1.5 x 60 would run off the strip, so k shrinks to land the finish on LED 0. */
+      { Profile wide = putt; wide.reachLeds = 60;
+        const float kw = CENTER / 60.0f;                                  /* 71.5 / 60 = 1.1917 */
+        unsigned fd = followDur_putt(wide);
+        check("k capped at amp 60 = 71.5/60", longK_putt(wide), kw, 0.0f);
+        check("capped through = k x the downswing", (float)fd, (float)(unsigned)(wide.downswingMs * kw), 0.0f);
+        check("capped finish = LED 0", positionAt_putt(imp + fd + 100.0f, wide), 0.0f, 0.001f);
+        check("capped finish = CENTER - k amp", positionAt_putt(imp + fd - 0.001f, wide), CENTER - kw * 60.0f, 0.05f);
+        checkFollowSpeed("PUTT long amp60", positionAt_putt, wide, imp, fd);
+        checkContinuity("PUTT long amp60", positionAt_putt, wide, cycleDuration_putt(wide)); }
+      { Profile edge = putt; edge.reachLeds = 47;                      /* 1.5 x 47 = 70.5: still uncapped */
+        check("k uncapped at amp 47", longK_putt(edge), 1.5f, 0.0f);
+        edge.reachLeds = HALF;                                         /* the widest reach the stick allows */
+        check("finish on the strip at amp HALF", positionAt_putt(imp + followDur_putt(edge) + 1.0f, edge) >= 0.0f ? 1.0f : 0.0f, 1.0f, 0.0f); }
+      /* Full swing: the finish is already the strip end, so the long finish is exactly the pendulum. */
+      { unsigned fdLong = followDur_full(full); unsigned cdLong = cycleDuration_full(full);
+        float maxDiff = 0;
+        for (unsigned u = 0; u < cdLong; u++) { float a = positionAt_full((float)u, full);
+          throughMode = THROUGH_PENDULUM; float b = positionAt_full((float)u, full); throughMode = THROUGH_LONG;
+          if (fabsf(a - b) > maxDiff) maxDiff = fabsf(a - b); }
+        throughMode = THROUGH_PENDULUM;
+        check("full: long through = pendulum (ms)", (float)fdLong, (float)followDur_full(full), 0.0f);
+        check("full: long cycle = pendulum", (float)cdLong, (float)cycleDuration_full(full), 0.0f);
+        check("full: long positions = pendulum", maxDiff, 0.0f, 0.0f); }
       throughMode = THROUGH_CONSTANT; }
 
     /* Rolling start: the comet comes in from the target side at a steady speed and rolls through the

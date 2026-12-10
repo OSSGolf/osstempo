@@ -78,7 +78,9 @@ that both builds share.
 
 ## Syncing Two Sticks
 
-Two OSSTempo sticks can now [sync](TEMPO_SYNC_PLAN.md).
+Two OSSTempo sticks can now [sync](TEMPO_SYNC_PLAN.md). Both must run firmware with the same
+sync beacon version (`BEACON_VERSION`, now 5: bumped when the long finish changed what the
+beacon's `through-swing` byte means); a stick on another version refuses to pair rather than drift.
 
 ## Hardware
 
@@ -161,14 +163,20 @@ it emerges from the ball and parks at the backswing point.
 3. **Drop to impact:** comet amber -> center over `downswing ms` (the tempo
    number; ratio = backswing:downswing), shaped by `release`. Fastest at impact;
    flows smoothly **through** impact into the follow-through.
-4. **Through-swing:** center -> `-reach`. It always leaves the ball at **exactly the speed the
-   comet arrived with**, and then follows the `through-swing` style (`0016`):
+4. **Through-swing:** center -> `-reach` (`-k·reach` for the long finish). It always leaves the ball
+   at **exactly the speed the comet arrived with**, and then follows the `through-swing` style (`0016`):
    - **pendulum** (0, the default): the downswing mirrored through the ball. It slows to rest at the
      finish and takes exactly `downswing ms`, so a 350 ms downswing has a 350 ms through-swing.
    - **constant** (1): holds impact speed all the way to the finish, so it gets there sooner.
      Takes `downswing ms / 1.61` (201 ms for the default 325 ms downswing), less with more `release`.
+   - **long finish** (2): the pendulum stretched by `k = min(1.5, 71.5 / reach)` in time and length
+     alike, so it still leaves the ball at impact speed: it finishes `k × reach` past the ball and
+     takes `k × downswing ms` (450 ms after a 300 ms downswing), like tour putters, who take about
+     500 ms after impact and swing about 1.8× the backswing past the ball. `k` shrinks only when
+     1.5 × reach would run off the strip (reach 60: k = 1.19, the finish lands on LED 0). In full
+     mode the finish is already the strip end, so 2 plays exactly as pendulum.
 
-   Both styles are identical up to impact. The time follows from the downswing, so `follow-thru ms` (`000d`) is the on/off switch: 0 turns the through-swing off, any other
+   All styles are identical up to impact. The time follows from the downswing, so `follow-thru ms` (`000d`) is the on/off switch: 0 turns the through-swing off, any other
    value turns it on.
 5. **Hold** at the finish, then **rest**, repeat.
 
@@ -177,7 +185,7 @@ arXiv:0903.1762): displacement proportional to `sin(th) - sin(2th)/2` over `th` 
 the top of the backswing at `2pi/3`. That gives a takeaway that starts from rest and peaks about
 63% of the way through the backswing, zero acceleration at impact, and an impact speed 1.61x the
 downswing's average. The paper covers the stroke up to impact; the finish point (one backswing
-length past the ball) and the two through-swing styles are this project's own design.
+length past the ball) and the through-swing styles are this project's own design.
 
 With `rails lit` (`000e`) on, the green impact and amber backswing dots stay lit
 throughout as the bounding "walls", including the rest gap between reps; off, the amber
@@ -290,7 +298,7 @@ It is also the one characteristic the iOS app treats as **optional**, so a stick
 | 0010 | aim2 position | uint8 | 1-142 (absolute LED index) | per-mode | 70 / 70 |
 | 0011 | aim2 when | uint8 | 0 address / 1 top / 2 downswing / 3 impact | per-mode | 1 / 1 |
 | 0014 | flip | uint8 | 0 normal / 1 mirrored end-for-end | global, device-local | 1 (generic ESP32) / 0 (Dig2go) |
-| 0016 | through-swing | uint8 | 0 pendulum (the downswing mirrored; same time as the downswing) / 1 constant speed | global | 0 |
+| 0016 | through-swing | uint8 | 0 pendulum (the downswing mirrored; same time as the downswing) / 1 constant speed / 2 long finish (pendulum stretched 1.5×, capped to the strip; putt only, full mode plays it as 0). Firmware before 2 clamps it to 1 | global | 0 |
 | 0015 | comet tail | uint8 | 0-20 LEDs of fading trail behind the comet (0 = a crisp 2-LED dot) | global | 0 |
 | 0018 | countdown style | uint8 | 0 standard (the comet appears on the green dot) / 1 rolling start (it glides in from the target side first) | global | 0 |
 | 0017 | auto-off timer | uint16 LE | minutes until the stick turns itself off, 1-600; 0 cancels. Reads back the minutes left | runtime | 0 |
@@ -354,6 +362,13 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
   gap between putts (plus an optional few seconds where the distance changes), showing the
   next putt's set point on the strip meanwhile. It never stops to be tapped.
   Drills are edited and saved in the browser (localStorage).
+  In putt mode the Tempo card opens with a **Pro tempo** picker of measured tour putting strokes
+  (Tour average 670 / 317 ms, Tiger Woods 660 / 300, Loren Roberts 977 / 444, Greg Norman short
+  620 / 300 and long 630 / 290; SAM PuttLab and Dr Ralph Mann data). Picking one writes its exact
+  backswing and downswing; the picker shows whichever entry matches the current values, or
+  "Custom". The putt downswing is now its own slider: moving the backswing carries the downswing
+  at the current ratio (snapped to 0.1, shown as "r : 1"), moving the downswing changes the ratio.
+  The through-swing is a three-way choice: Pendulum, **Long finish (1.5×)** (`0016` = 2), Constant speed.
 - **iOS app** (SwiftUI + CoreBluetooth) in the
   [osstempo-ios repo](https://github.com/OSSGolf/osstempo-ios) —
   native controller with numeric tuning (tap to type or hold to adjust), per-value

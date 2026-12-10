@@ -264,6 +264,23 @@
   }
   .full-only { display: none; }
   body.full .full-only { display: block; }
+  /* Putt-only controls (the Putt and Training tabs). Not `putt`/`train`: see the training note. */
+  body.full .putt-only, body.full .putt-only-inline { display: none; }
+  .cap { font-size: 11.5px; color: var(--faint); line-height: 1.5; margin: 8px 2px 0; }
+
+  /* segmented choice: one of a few mutually exclusive styles, styled like the power buttons */
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .seg label { position: relative; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  .seg span {
+    display: block; font-weight: 600; font-size: 13px; color: var(--muted); white-space: nowrap;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; transition: all .16s;
+  }
+  .seg label:hover input:enabled:not(:checked) + span { border-color: var(--faint); color: var(--text); }
+  .seg input:checked + span { background: var(--amber); color: var(--bg); border-color: var(--amber); }
+  .seg input:focus-visible + span { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .seg input:disabled + span { opacity: .45; cursor: default; }
+  .seg label:has(input:disabled) { cursor: default; }
 
   details.adv { animation: rise .6s .22s both; }
   details.adv summary {
@@ -349,7 +366,7 @@
   <!-- mode -->
   <div class="mode" id="mode">
     <div class="mode-glider"></div>
-    <button data-view="putt" class="on">Putt<span class="sub">2:1</span></button>
+    <button data-view="putt" class="on">Putt<span class="sub" id="puttRatioTab">2:1</span></button>
     <button data-view="full">Full swing<span class="sub">arc</span></button>
     <button data-view="train">Training<span class="sub">drills</span></button>
   </div>
@@ -436,13 +453,23 @@
   <!-- tempo -->
   <div class="card">
     <div class="section-label">Tempo</div>
+    <!-- Pro tempo (putt mode only): measured tour putting strokes. The selection is derived from the
+         putt profile's backswing / downswing, never stored (see showProTempo). -->
+    <div class="ctl putt-only">
+      <div class="ctl-head"><span class="name">Pro tempo<span class="hint">backswing / time to impact</span></span></div>
+      <select id="proTempo" aria-label="Pro tempo"></select>
+      <p class="cap">Measured pro putting strokes. Tour average (99 tour players), Woods and Roberts: SAM PuttLab
+        tour data (Marquardt 2007; Woods' and Roberts' downswings derived from their 2.2 ratio). Norman: measured
+        by Dr Ralph Mann at 4 ft and 32 ft.</p>
+    </div>
     <div class="ctl">
-      <div class="ctl-head"><span class="name">Backswing</span><span class="val"><span id="backVal">650</span><span class="u"> ms</span></span></div>
+      <div class="ctl-head"><span class="name">Backswing<span class="hint putt-only-inline">the downswing keeps its ratio</span></span><span class="val"><span id="backVal">650</span><span class="u"> ms</span></span></div>
       <input type="range" id="back" min="100" max="2000" step="10" value="650" />
     </div>
-    <!-- Putt: the downswing is always half the backswing (2:1), so it is computed, not set. -->
-    <div class="ctl full-only">
-      <div class="ctl-head"><span class="name">Downswing<span class="hint">to impact</span></span><span class="val"><span id="downVal">325</span><span class="u"> ms</span></span></div>
+    <!-- Putt: the downswing follows the backswing at the current ratio (see the back handler), and can
+         be set on its own, which changes the ratio. -->
+    <div class="ctl">
+      <div class="ctl-head"><span class="name">Downswing<span class="hint">to impact · <span id="downRatio">2.0 : 1</span></span></span><span class="val"><span id="downVal">325</span><span class="u"> ms</span></span></div>
       <input type="range" id="down" min="100" max="1500" step="10" value="325" />
     </div>
     <div class="ctl full-only">
@@ -455,10 +482,13 @@
         <input type="checkbox" id="follow" checked />
         <span class="name">On<span class="hint">its time follows from the downswing, so there is nothing to set</span></span>
       </label>
-      <label class="tgl">
-        <input type="checkbox" id="through" />
-        <span class="name">Constant speed<span class="hint">off: the downswing mirrored, slowing to a stop at the finish in the same time as the downswing &mdash; on: holds impact speed, so it finishes sooner. Same stroke up to impact either way</span></span>
-      </label>
+      <!-- Through-swing style (…0016). Values are the characteristic's: 0 pendulum, 2 long finish, 1 constant. -->
+      <div class="seg" id="through" role="radiogroup" aria-label="Through-swing">
+        <label><input type="radio" name="through" value="0" /><span>Pendulum</span></label>
+        <label><input type="radio" name="through" value="2" /><span>Long finish (1.5&times;)</span></label>
+        <label><input type="radio" name="through" value="1" /><span>Constant speed</span></label>
+      </div>
+      <p class="cap" id="throughCap"></p>
     </div>
     <div class="ctl full-only">
       <div class="ctl-head"><span class="name">Top pause<span class="hint">transition</span></span><span class="val"><span id="topVal">150</span><span class="u"> ms</span></span></div>
@@ -559,12 +589,16 @@ const CM_PER_LED = 100 / NUM;          // 144 LEDs / 1 m
 /* ====================== State ====================== */
 // Web app is source of truth for the session. Per-mode profiles + shared globals.
 const profiles = {
-  0: { back: 650, down: 325, reach: 23, top: 0,   release: 0,  follow: 350, aimOn: 0, aimPos: 70, aimWhen: 1 },   // putt: 2:1 at the tour-average backswing
+  0: { back: 650, down: 325, reach: 23, top: 0,   release: 0,  follow: 350, aimOn: 0, aimPos: 70, aimWhen: 1 },   // putt: Grober's 2:1
   1: { back: 900, down: 300, reach: 60, top: 150, release: 55, follow: 300, aimOn: 0, aimPos: 70, aimWhen: 1 },   // full: moderate lag
 };
-const globals = { bri: 40, ready: 1000, hold: 600, rest: 3000, flip: 1, tail: 0, through: 0, rolling: 0 };   // through: 0 pendulum / 1 constant
+const globals = { bri: 40, ready: 1000, hold: 600, rest: 3000, flip: 1, tail: 0, through: 0, rolling: 0 };   // through: see THROUGH
+// Through-swing style (…0016), the characteristic's values. LONG is the pendulum stretched (putt only).
+const THROUGH = { PENDULUM: 0, CONSTANT: 1, LONG: 2 };
+const LONG_FINISH_STRETCH = 1.5;
 let rollingSupported = true;   // cleared when a connected stick has no …0018
 let throughSupported = true;   // cleared when a connected stick has no …0016
+let longFinishSupported = true;   // cleared when a stick reads a written 2 back as 1 (firmware before the long finish)
 let flipSupported = true;      // cleared when a connected stick has no …0014
 let tailSupported = true;      // cleared when a connected stick has no …0015
 let mode = 0;          // 0 putt, 1 full
@@ -597,13 +631,22 @@ const puttDownEase = (ph, r) => {
   const pend = 1 - groberX(GROBER_TOP + ph * (Math.PI - GROBER_TOP)) / GROBER_AMP;
   return pend + (ph ** 4 - pend) * r;
 };
-// Through-swing style (…0016): pendulum mirrors the downswing and takes the same time; constant holds impact speed.
-// Pendulum: the downswing's last leg (ease `downEase`) played backwards. Constant: a straight line.
-const throughEase = downEase => ph => globals.through ? ph : 1 - downEase(1 - ph);
+// Through-swing style (…0016): pendulum mirrors the downswing and takes the same time; constant holds
+// impact speed; the long finish is the pendulum stretched by k in time and length alike.
+// Pendulum / long: the downswing's last leg (ease `downEase`) played backwards. Constant: a straight line.
+const throughEase = downEase => ph => globals.through === THROUGH.CONSTANT ? ph : 1 - downEase(1 - ph);
+// Long-finish stretch (firmware longFinishK): 1.5, shrunk so the putt's finish CENTER - k * reach stays
+// on the strip; 1 for the other styles and the full swing, whose finish is already the strip end.
+// Math.fround keeps it in the firmware's float32, so the follow-through ms below match the stick's.
+function longFinishK(p) {
+  if (mode !== 0 || globals.through !== THROUGH.LONG || !p.reach) return 1;
+  return Math.fround(Math.min(LONG_FINISH_STRETCH, Math.fround(CENTER / p.reach)));
+}
 function followDurMs(p, downSeg) {
   if (!p.follow) return 0;
   const base = mode === 0 ? GROBER_IMPACT_SLOPE : Math.PI / 2;
-  if (!globals.through) return Math.max(1, Math.floor(downSeg));        // mirrored: the same time
+  if (globals.through !== THROUGH.CONSTANT)                          // mirrored (and stretched by k)
+    return Math.max(1, Math.floor(Math.fround(downSeg * longFinishK(p))));
   return Math.max(1, Math.floor(downSeg / (base + (4 - base) * (p.release / 100))));
 }
 // The downswing leg that arrives at impact, in ms, for the active mode.
@@ -632,15 +675,15 @@ function buildTimeline() {
             { dur: lead, pos: ph => CENTER - dist * (lead * (1 - ph) / leg), marks: aim.marks, label: "rolling in" }];
   };
   if (mode === 0) {
-    const top = CENTER + amp;
+    const top = CENTER + amp, finish = amp * longFinishK(p);     // the finish is `finish` LEDs past the ball
     const MT = { i: Math.round(top), c: G("amber") };
     return [
       { dur: globals.ready, pos: () => null, marks: [MB],     label: "set up" },
       ...withLeadIn({ dur: globals.ready, pos: () => null, marks: [MB, MT], label: "aim" }, p.back, amp),
       { dur: p.back, pos: ph => CENTER + amp * firstLeg(puttBackEase)(ph), marks: [MB, MT], label: "backswing" },
       { dur: p.down,   pos: ph => CENTER + amp * (1 - puttDownEase(ph, rel)), marks: [MB], label: "impact" },
-      { dur: followDur(p.down), pos: ph => CENTER - amp * throughEase(x => puttDownEase(x, rel))(ph), marks: [MB], label: "follow" },
-      { dur: globals.hold, pos: () => p.follow ? CENTER - amp : CENTER, marks: [MB], label: "finish" },
+      { dur: followDur(p.down), pos: ph => CENTER - finish * throughEase(x => puttDownEase(x, rel))(ph), marks: [MB], label: "follow" },
+      { dur: globals.hold, pos: () => p.follow ? CENTER - finish : CENTER, marks: [MB], label: "finish" },
       { dur: globals.rest, pos: () => null, marks: [MB, MT], label: "rest" },
     ];
   }
@@ -817,11 +860,15 @@ function refreshReadouts() {
   $("holdVal").textContent = globals.hold;
   $("restVal").textContent = globals.rest;
   $("flip").checked = globals.flip !== 0;
-  $("ratioVal").textContent = (p.back / p.down).toFixed(1);
+  $("ratioVal").textContent = tempoRatio(p).toFixed(1);
+  $("downRatio").textContent = `${tempoRatio(p).toFixed(1)} : 1`;
+  $("puttRatioTab").textContent = `${tempoRatio(profiles[0])}:1`;
   // sliders
   $("back").value = p.back; $("down").value = p.down; $("top").value = p.top; $("rel").value = p.release;
   $("follow").checked = p.follow !== 0;
-  $("through").checked = globals.through !== 0;
+  document.querySelectorAll("#through input").forEach(r => { r.checked = +r.value === globals.through; });
+  showThroughCap();
+  showProTempo();
   $("rolling").checked = globals.rolling !== 0;
   $("aimOn").checked = p.aimOn !== 0; $("aimPos").value = p.aimPos; $("aimWhen").value = p.aimWhen;
   $("aimPosVal").textContent = p.aimPos;
@@ -844,16 +891,60 @@ function bindParam(id, scope, key, ch, twoByte) {
   };
   el.addEventListener("input", () => apply(true));
 }
-bindParam("back", "p", "back", CH.back, true);
-// Putt: backswing time is the only tempo input. Downswing is half of it and there is no lag shaping.
+// Backswing : downswing, snapped to one decimal. Snapping is what keeps the putt's coupling below
+// drift-free across many drag ticks (and the default 2:1 at exactly 2:1). Floored at 0.1 so a
+// downswing far longer than the backswing can never make it 0.
+const tempoRatio = p => Math.max(0.1, Math.round(p.back / p.down * 10) / 10);
+// Backswing. Putt: the downswing follows at the ratio it had before this edit, and there is no lag
+// shaping. Editing the downswing (below) changes only the downswing, and so the ratio.
 $("back").addEventListener("input", () => {
-  if (mode !== 0) return;
-  const p = P(), down = Math.max(100, Math.floor(p.back / 2));
-  if (p.down !== down) { p.down = down; queueWrite(CH.down, down, true); }
-  if (p.release !== 0) { p.release = 0; queueWrite(CH.release, 0, false); }
+  const p = P(), r = tempoRatio(p);
+  p.back = parseInt($("back").value, 10);
+  queueWrite(CH.back, p.back, true);
+  if (mode === 0) {
+    const down = Math.max(100, Math.min(5000, Math.round(p.back / r)));
+    if (p.down !== down) { p.down = down; queueWrite(CH.down, down, true); }
+    if (p.release !== 0) { p.release = 0; queueWrite(CH.release, 0, false); }
+  }
   refreshReadouts();
 });
 bindParam("down", "p", "down", CH.down, true);
+
+/* ---- Pro tempo (putt mode only): measured tour putting strokes ---- */
+// Backswing (takeaway to top) / downswing (top to impact) in ms, applied exactly, not to the sliders'
+// 10 ms step: the model holds the exact value, and a range input only snaps when it is dragged. Same
+// table as the iOS app. Norman varies with distance (measured at 4 ft and 32 ft), so he has two.
+const PRO_TEMPOS = [
+  { id: "tourAverage", label: "Tour average",             back: 670, down: 317 },
+  { id: "woods",       label: "Tiger Woods",              back: 660, down: 300 },
+  { id: "roberts",     label: "Loren Roberts",            back: 977, down: 444 },
+  { id: "normanShort", label: "Greg Norman, short putts", back: 620, down: 300 },
+  { id: "normanLong",  label: "Greg Norman, long putts",  back: 630, down: 290 },
+];
+(() => {
+  const sel = $("proTempo");
+  const custom = new Option("", "custom"); custom.disabled = true;      // shown, never picked
+  sel.add(custom);
+  for (const t of PRO_TEMPOS) sel.add(new Option(`${t.label} · ${t.back} / ${t.down} ms`, t.id));
+})();
+// The selection is derived from the putt profile, never stored: an entry whose values match shows
+// as picked, anything else (a nudged slider, a stick's own values) reads as Custom with the live values.
+function showProTempo() {
+  const p = profiles[0], sel = $("proTempo"), custom = sel.options[0];
+  const hit = PRO_TEMPOS.find(t => t.back === p.back && t.down === p.down);
+  custom.textContent = `Custom · ${p.back} / ${p.down} ms`;
+  custom.hidden = !!hit;
+  sel.value = hit ? hit.id : "custom";
+}
+// Picking applies at once: two ordinary tunable writes, backswing then downswing.
+$("proTempo").addEventListener("change", () => {
+  const t = PRO_TEMPOS.find(x => x.id === $("proTempo").value);
+  if (!t) return;
+  const p = profiles[0];
+  p.back = t.back; p.down = t.down;
+  refreshReadouts();
+  if (mode === 0) { queueWrite(CH.back, p.back, true); queueWrite(CH.down, p.down, true); }
+});
 bindParam("top", "p", "top", CH.top, true);
 bindParam("rel", "p", "release", CH.release, false);
 bindParam("tail", "g", "tail", CH.tail, false);
@@ -880,11 +971,44 @@ $("rolling").addEventListener("change", () => {
   queueWrite(CH.start, globals.rolling, false);
 });
 
-$("through").addEventListener("change", () => {
-  globals.through = $("through").checked ? 1 : 0;
+// Through-swing: one of three styles. Firmware from before the long finish clamps a written 2 to 1
+// (constant speed), so after writing 2 the value is read back: a 1 means this stick cannot do it.
+const THROUGH_CAPS = {
+  [THROUGH.PENDULUM]: "The downswing mirrored through the ball, slowing to a stop at the finish in the same time as the downswing.",
+  [THROUGH.LONG]: "The pendulum finish stretched 1.5× in time and length, like tour putters, who take about 500 ms after impact and swing about 1.8× the backswing past the ball.",
+  [THROUGH.CONSTANT]: "Holds impact speed all the way to the finish, so it finishes sooner.",
+};
+function showThroughCap() {
+  let cap = THROUGH_CAPS[globals.through] || "";
+  if (globals.through === THROUGH.LONG) {
+    const k = longFinishK(P());
+    if (mode !== 0) cap += " A full swing already finishes at the end of the strip, so here it plays as Pendulum.";
+    else if (k < LONG_FINISH_STRETCH) cap += ` At this reach it stretches ${k.toFixed(2)}× so the finish stays on the strip.`;
+  }
+  $("throughCap").textContent = cap + " Same stroke up to impact in every style.";
+}
+function showThroughSupport() {
+  document.querySelectorAll("#through input").forEach(r => {
+    const old = !throughSupported || (+r.value === THROUGH.LONG && !longFinishSupported);
+    r.disabled = old;
+    r.parentElement.title = !throughSupported ? "This stick's firmware predates the through-swing setting"
+      : old ? "This stick's firmware predates the long finish" : "";
+  });
+}
+document.querySelectorAll("#through input").forEach(r => r.addEventListener("change", () => {
+  if (!r.checked) return;
+  const v = +r.value;
+  globals.through = v;
   refreshReadouts();
-  queueWrite(CH.through, globals.through, false);
-});
+  if (!connected) return;
+  if (v !== THROUGH.LONG) { queueWrite(CH.through, v, false); return; }
+  writeNow(CH.through, v, false).then(() => readU(CH.through, false)).then(got => {
+    if (got === THROUGH.LONG || globals.through !== THROUGH.LONG) return;   // fine, or already changed again
+    longFinishSupported = false; showThroughSupport();
+    globals.through = got; refreshReadouts();
+    toast("This stick's firmware predates the long finish", true);
+  }).catch(() => {});
+}));
 
 // Orientation is a checkbox, not a slider: state + an immediate write, and the local canvas
 // mirrors straight away so the page answers the tap even before the stick does.
@@ -1475,7 +1599,7 @@ async function openLink() {
       if (!OPTIONAL_CH.has(uuid)) throw e;
       if (uuid === CH.flip) { flipSupported = false; $("flip").disabled = true; $("flip").title = "This stick's firmware predates the reverse setting"; }
       if (uuid === CH.start) { rollingSupported = false; $("rolling").disabled = true; $("rolling").title = "This stick's firmware predates the rolling start"; }
-      if (uuid === CH.through) { throughSupported = false; $("through").disabled = true; $("through").title = "This stick's firmware predates the through-swing setting"; }
+      if (uuid === CH.through) { throughSupported = false; showThroughSupport(); }
       if (uuid === CH.offTimer) { timerSupported = false; setTimerEnabled(false); }
       if (uuid === CH.tail) { tailSupported = false; $("tail").disabled = true; $("tail").title = "This stick's firmware predates the tail setting"; }
     }
@@ -1527,7 +1651,7 @@ async function connect() {
     // A stick without the setting draws its fixed legacy tail, so preview that.
     globals.tail = tailSupported ? await readU(CH.tail, false) : LEGACY_TAIL;
     if (throughSupported) globals.through = await readU(CH.through, false);
-    else globals.through = 1;        // firmware before …0016 always holds impact speed, so preview that
+    else globals.through = THROUGH.CONSTANT;   // firmware before …0016 always holds impact speed, so preview that
     if (rollingSupported) globals.rolling = await readU(CH.start, false);
     $("fwVer").textContent = await readFirmware();
     $("fwLine").hidden = false;
@@ -1548,7 +1672,7 @@ function onDisconnect() {
   const pausedDrill = drillInterrupt();
   $("flip").disabled = false; $("flip").title = "";
   $("tail").disabled = false; $("tail").title = "";
-  throughSupported = true; $("through").disabled = false; $("through").title = "";
+  throughSupported = true; longFinishSupported = true; showThroughSupport();
   rollingSupported = true; $("rolling").disabled = false; $("rolling").title = "";
   timerSupported = true; setTimerEnabled(true); showTimer(0);
   $("fwLine").hidden = true;

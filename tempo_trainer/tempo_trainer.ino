@@ -169,12 +169,19 @@ volatile uint16_t restMs     = 3000;             // dark rest gap between reps
 volatile uint8_t  railsLit   = 1;                // keep impact/backswing/extent dots lit during the stroke
 
 // Through-swing style (…0016, global, persisted, KINEMATIC so it is staged and beacon-carried).
-// Both styles are identical up to impact and leave the ball at exactly the speed the downswing
+// All styles are identical up to impact and leave the ball at exactly the speed the downswing
 // arrived with; they differ only in what happens after:
 //   THROUGH_PENDULUM  the downswing mirrored through the ball: it slows to rest at the finish and
 //                     takes exactly as long as the downswing's last leg took to arrive (default)
 //   THROUGH_CONSTANT  the comet holds impact speed all the way to the finish, so it gets there sooner
-enum ThroughMode : uint8_t { THROUGH_PENDULUM = 0, THROUGH_CONSTANT = 1 };
+//   THROUGH_LONG      putt only: the pendulum finish stretched LONG_FINISH_STRETCH (1.5x) in time and
+//                     length alike, so it still leaves the ball at impact speed, like tour putters'
+//                     long finishes; the stretch shrinks so the finish stays on the strip (see
+//                     longFinishK). The full swing already finishes at the strip end, so there it is
+//                     the pendulum. Firmware before this value clamps a write of 2 to 1 (constant).
+enum ThroughMode : uint8_t { THROUGH_PENDULUM = 0, THROUGH_CONSTANT = 1, THROUGH_LONG = 2 };
+const uint8_t THROUGH_MAX = THROUGH_LONG;
+const float   LONG_FINISH_STRETCH = 1.5f;
 volatile uint8_t  throughMode = THROUGH_PENDULUM;
 // Countdown style (…0018). Both run the same get-ready pulses on the green dot and the same stroke;
 // they differ only in how the comet arrives for the backswing:
@@ -289,7 +296,7 @@ static inline float flipConfirmTag() { return flipped ? -3.0f : -4.0f; }
 //  0013  session command  bytes    write, opcode-tagged (form/join/disband) runtime
 //  0014  flip             uint8    0 normal / 1 mirrored end-for-end    global, device-local
 //  0015  comet tail       uint8    0 none .. 20 LEDs of fading trail    global
-//  0016  through-swing    uint8    0 pendulum (decelerates) / 1 constant global
+//  0016  through-swing    uint8    0 pendulum / 1 constant / 2 long finish  global
 #define SVC_UUID        "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 #define CH_BACKSWING    "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 #define CH_DOWNSWING    "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
@@ -311,7 +318,7 @@ static inline float flipConfirmTag() { return flipped ? -3.0f : -4.0f; }
 #define CH_SESSIONCMD   "6e400013-b5a3-f393-e0a9-e50e24dcca9e"   // session-command: write, opcode-tagged (§6)
 #define CH_FLIP         "6e400014-b5a3-f393-e0a9-e50e24dcca9e"   // 180 flip: strip orientation (global)
 #define CH_TAIL         "6e400015-b5a3-f393-e0a9-e50e24dcca9e"   // comet tail length in LEDs (global)
-#define CH_THROUGH      "6e400016-b5a3-f393-e0a9-e50e24dcca9e"   // through-swing style: pendulum / constant speed (global)
+#define CH_THROUGH      "6e400016-b5a3-f393-e0a9-e50e24dcca9e"   // through-swing style: pendulum / constant speed / long finish (global)
 #define CH_START        "6e400018-b5a3-f393-e0a9-e50e24dcca9e"   // countdown style: standing / rolling start (global)
 #define CH_OFFTIMER     "6e400017-b5a3-f393-e0a9-e50e24dcca9e"   // auto-off timer: minutes until the stick turns itself off
 
@@ -577,7 +584,7 @@ class CharCB : public BLECharacteristicCallbacks {
                                     chSetU8(c, m); }
     else if (uuid == CH_GETREADY) { uint16_t val = constrain(u16(), 0, 10000); stageU16(getReadyMs, pendingKin.getReadyVal, val); chSetU16(c, val); }
     else if (uuid == CH_HOLD)     { uint16_t val = constrain(u16(), 0, 10000); stageU16(holdMs, pendingKin.holdVal, val); chSetU16(c, val); }
-    else if (uuid == CH_THROUGH)  { uint8_t val = min((int)(uint8_t)v[0], 1); stageU8(throughMode, pendingKin.throughVal, val); chSetU8(c, val); }
+    else if (uuid == CH_THROUGH)  { uint8_t val = min((int)(uint8_t)v[0], (int)THROUGH_MAX); stageU8(throughMode, pendingKin.throughVal, val); chSetU8(c, val); }
     else if (uuid == CH_START)    { uint8_t val = min((int)(uint8_t)v[0], 1); stageU8(startMode, pendingKin.startVal, val); chSetU8(c, val); }
     else if (uuid == CH_REST)     { uint16_t val = constrain(u16(), 0, 20000); stageU16(restMs, pendingKin.restVal, val); chSetU16(c, val); }
     else if (uuid == CH_AIM2WHEN) { uint8_t w = min((int)(uint8_t)v[0], 3);    stageU8(profiles[mode].aim2When, pendingKin.aim2When, w); chSetU8(c, w); }
@@ -731,10 +738,10 @@ float puttDownEase(float ph, float release01) {
 }
 
 // Through-swing progress 0..1 (impact -> finish), given the ease the downswing's last leg arrived
-// with. Pendulum: that leg played backwards, so it leaves at impact speed and slows to rest in the
-// same time. Constant: a straight line at impact speed.
+// with. Pendulum (and the long finish, which is the pendulum stretched): that leg played backwards,
+// so it leaves at impact speed and slows to rest. Constant: a straight line at impact speed.
 static inline float throughEase(float ph, float downEaseAtMirror) {
-  return throughMode == THROUGH_PENDULUM ? 1.0f - downEaseAtMirror : ph;
+  return throughMode == THROUGH_CONSTANT ? ph : 1.0f - downEaseAtMirror;
 }
 
 // ---------- Static-marker rendering (preview / dot maps) ----------
@@ -786,7 +793,7 @@ void loadParams() {
   restMs     = constrain(restMs, 0, 20000);
   railsLit   = constrain((int)railsLit, 0, 1);
   tailLen    = constrain((int)tailLen, 0, (int)TAIL_MAX);
-  throughMode = constrain((int)throughMode, 0, 1);
+  throughMode = constrain((int)throughMode, 0, (int)THROUGH_MAX);
   startMode   = constrain((int)startMode, 0, 1);
   flipped    = constrain((int)flipped, 0, 1);
   for (int m = 0; m < 2; m++) {
@@ -843,13 +850,24 @@ void setup() {
 
 // Follow-through duration (ms). The comet ALWAYS leaves impact at exactly the speed it arrived with
 // -- no hitch at the ball. The finish point is fixed (putt: -reach; full: the far strip end), and in
-// both modes it is the same distance from the ball as the final downswing segment covered, so the
-// time follows from the downswing rather than being a setting:
+// both modes it is the same distance from the ball as the final downswing segment covered (the putt's
+// long finish scales that distance and the time by the same k), so the time follows from the downswing
+// rather than being a setting:
 //   speed at impact = distance * slope / downSegMs,   slope = d(downswing progress)/d(phase) at impact
 //   constant-speed through-swing:  followDur = downSegMs / slope
 //   pendulum through-swing:        followDur = downSegMs            (the downswing leg mirrored)
 // slope is 1.61 for the putt (Grober) and pi/2 for the full swing, blending to 4 at full lag release.
+//   long finish (putt only):       followDur = downSegMs * k        (the pendulum stretched by k)
 // `followMs` (…000d) is therefore only the on/off: 0 = no follow-through.
+//
+// Long-finish stretch k: time and length are scaled by the same k, so the comet still leaves the
+// ball at the speed it arrived with. k = 1.5 unless the finish (CENTER - k * reach) would run off
+// the strip, in which case it shrinks to land exactly on LED 0. 1 for every other style and in
+// full-swing mode, whose finish is already the strip end.
+float longFinishK(const Profile &p) {
+  if (mode == MODE_FULL || throughMode != THROUGH_LONG || p.reachLeds == 0) return 1.0f;
+  return fminf(LONG_FINISH_STRETCH, CENTER / (float)p.reachLeds);
+}
 uint32_t followDurMs(const Profile &p) {
   if (p.followMs == 0) return 0;
   uint32_t downSeg = p.downswingMs;
@@ -859,7 +877,10 @@ uint32_t followDurMs(const Profile &p) {
     downSeg = p.downswingMs - (uint32_t)(p.downswingMs * (dIn / (dIn + dOut)));
     base = PI / 2.0f;
   }
-  if (throughMode == THROUGH_PENDULUM) return downSeg ? downSeg : 1;
+  if (throughMode != THROUGH_CONSTANT) {                   // pendulum, or the long finish's stretch of it
+    uint32_t d = (uint32_t)(downSeg * longFinishK(p));
+    return d ? d : 1;
+  }
   float r = p.release / 100.0f;
   uint32_t d = (uint32_t)(downSeg / (base + (4.0f - base) * r));
   return d ? d : 1;
@@ -898,7 +919,8 @@ bool inLeadIn(float u, const Profile &p) { return u < getReadyMs && (getReadyMs 
 // Head position (fractional LED index) at cycle-time u. The putt is Grober's resonant pendulum up to
 // impact (puttBackEase / puttDownEase); the full swing keeps the pre-refactor segment math
 // (runStrokeFull). Both leave impact at arrival speed and follow through per throughMode (see
-// followDurMs). Verified in firmware_tests/golden_kinematics.c.
+// followDurMs); the putt's finish, and the hold after it, sit at CENTER - k * reach (k = longFinishK,
+// 1 except for the long finish). Verified in firmware_tests/golden_kinematics.c.
 float positionAt(float u, const Profile &p) {
   // Lead-in: a steady approach at the speed the rolling backswing leaves the green dot with.
   if (inLeadIn(u, p)) {
@@ -926,8 +948,9 @@ float positionAt(float u, const Profile &p) {
     if (u < getReadyMs) return CENTER;                                                   u -= getReadyMs;
     if (u < p.backswingMs) { float ph = u / (float)p.backswingMs; return CENTER + amp * (rolling ? rollEase(ph) : puttBackEase(ph)); } u -= p.backswingMs;
     if (u < p.downswingMs) { float ph = u / (float)p.downswingMs; return CENTER + amp * (1.0f - puttDownEase(ph, p.release / 100.0f)); } u -= p.downswingMs;
-    if (u < fd)            { float ph = u / (float)fd;            return CENTER - amp * throughEase(ph, puttDownEase(1.0f - ph, p.release / 100.0f)); }
-    return CENTER + (fd > 0 ? -amp : 0.0f);
+    const float finish = amp * longFinishK(p);                  // how far past the ball the finish is
+    if (u < fd)            { float ph = u / (float)fd;            return CENTER - finish * throughEase(ph, puttDownEase(1.0f - ph, p.release / 100.0f)); }
+    return CENTER + (fd > 0 ? -finish : 0.0f);
   }
 }
 

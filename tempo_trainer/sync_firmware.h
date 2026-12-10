@@ -32,8 +32,10 @@ struct __attribute__((packed)) SyncBeacon {
 static const uint8_t BEACON_FLAG_DISBAND = 0x01;
 // Bump whenever the layout above changes. A follower drops any other version, so sticks on
 // different firmware refuse to pair (the follower reverts to standalone after T_JOIN) instead of
-// rendering from misread fields. v2 added tailLen; v3 added throughMode; v4 added startMode.
-static const uint8_t BEACON_VERSION = 4;
+// rendering from misread fields. v2 added tailLen; v3 added throughMode; v4 added startMode;
+// v5 is the same layout, but throughMode can now be 2 (long finish), which changes the cycle length,
+// so a v4 follower would drift out of step instead of refusing to pair.
+static const uint8_t BEACON_VERSION = 5;
 // The wire format must be byte-identical across BOTH builds (dig2go ↔ generic ESP32) — the struct has
 // no board-conditional fields, so it is; this guards the ESP-NOW payload limit and future edits.
 static_assert(sizeof(SyncBeacon) <= 250, "SyncBeacon exceeds the ESP-NOW 250-byte payload limit");
