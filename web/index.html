@@ -469,7 +469,7 @@
       <p class="cap">Measured: Tour average from the TPI 3D database (PGA Tour, driver; downswing from its 3.2 ratio);
         Elite driver, 5-iron and wedge from 66 players with handicaps of 3 or better (Madrid et al. 2020); Elite
         women from Parker et al.; Corey Conners on PING's ENSO sensor (downswing from his 3.58 ratio). Tour Tempo:
-        coaching frame counts at 30 fps (Novosel), names as published, not lab-measured. Reported: figures
+        coaching frame counts 18/6 to 27/9 at 30 fps (Novosel), names as published, not lab-measured. Reported: figures
         supplied from unpublished or unverified sources; ranges shown at their midpoints; est. = estimated.
         Measured and Tour Tempo entries set the top pause to 0 (no study measured one); the reported entries
         carry the pause their source gives.</p>
@@ -962,16 +962,23 @@ const PRO_TEMPOS = {
       { id: "eliteWomenDriver", label: "Elite women · driver",  back: 890, down: 280, top: 0 },
       { id: "conners",          label: "Corey Conners",         back: 937, down: 262, top: 0 },
     ] },
+    // Fastest to slowest. Tiger is listed at 21/7 by one source and 24/8 by another (Tiger Woods 2 / 1);
+    // he joins those groups rather than getting entries of his own, which would duplicate their values.
     { label: "Tour Tempo (coaching frame counts)", entries: [
-      { id: "tempo21", label: "Jack Nicklaus, Ben Hogan, Gary Player", back: 700, down: 233, top: 0 },
-      { id: "tempo24", label: "Tiger Woods, Ernie Els, Fred Couples",  back: 800, down: 267, top: 0 },
-      { id: "tempo27", label: "Ben Crenshaw, David Toms, Bobby Jones", back: 900, down: 300, top: 0 },
+      { id: "tempo18", label: "Bryson DeChambeau",                                   back: 600, down: 200, top: 0 },
+      { id: "tempo21", label: "Jack Nicklaus, Ben Hogan, Gary Player, Tiger Woods 2", back: 700, down: 233, top: 0 },
+      { id: "tempo24", label: "Tiger Woods 1, Ernie Els, Fred Couples",               back: 800, down: 267, top: 0 },
+      { id: "tempo27", label: "Ben Crenshaw, David Toms, Bobby Jones",                back: 900, down: 300, top: 0 },
     ] },
+    // Fastest to slowest total (backswing + pause + downswing).
     { label: "Reported (sources not verified)", entries: [
-      { id: "matsuyama", label: "Hideki Matsuyama",      back: 1015, down: 240, top: 200 },
-      { id: "smithFull", label: "Cameron Smith (est.)",  back: 925,  down: 250, top: 125 },
-      { id: "young",     label: "Cameron Young (est.)",  back: 1050, down: 240, top: 250 },
-      { id: "im",        label: "Sungjae Im (est.)",     back: 1150, down: 260, top: 200 },
+      { id: "rahm",        label: "Jon Rahm",                 back: 630,  down: 200, top: 0 },
+      { id: "mcilroyFull", label: "Rory McIlroy",             back: 615,  down: 230, top: 0 },
+      { id: "scheffler",   label: "Scottie Scheffler (est.)", back: 775,  down: 240, top: 0 },
+      { id: "smithFull",   label: "Cameron Smith (est.)",     back: 925,  down: 250, top: 125 },
+      { id: "matsuyama",   label: "Hideki Matsuyama",         back: 1015, down: 240, top: 200 },
+      { id: "young",       label: "Cameron Young (est.)",     back: 1050, down: 240, top: 250 },
+      { id: "im",          label: "Sungjae Im (est.)",        back: 1150, down: 260, top: 200 },
     ] },
   ] },
 };
@@ -981,6 +988,12 @@ const pauseText = ms => ms > 0 ? ` · ${ms} ms pause` : "";
 const proTempoEntries = m => PRO_TEMPOS[m].groups.flatMap(g => g.entries);
 for (const m of [0, 1]) {
   const { sel: id, groups } = PRO_TEMPOS[m], sel = $(id);
+  // The selection is derived from the values (showProTempo), so within a mode no two entries may share
+  // backswing, downswing and top pause (or an id): the later one could never show as picked.
+  for (const key of [t => t.id, t => `${t.back}/${t.down}/${t.top}`]) {
+    const keys = proTempoEntries(m).map(key);
+    console.assert(new Set(keys).size === keys.length, `PRO_TEMPOS[${m}]: duplicate entry`, keys.filter((k, i) => keys.indexOf(k) !== i));
+  }
   const custom = new Option("", "custom"); custom.disabled = true;      // shown, never picked
   sel.add(custom);
   for (const g of groups) {
