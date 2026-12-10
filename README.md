@@ -15,6 +15,11 @@ Part of [OSSGolf](https://ossgolf.com), open source golf projects.
 <p align="center"><sub>The stick pacing real putts on a practice mat. Click for the <a href="https://ossgolf.com/media/osstempo-putting.mp4">video with sound</a>.</sub></p>
 
 <p align="center">
+  <a href="https://ossgolf.com/posts/osstempo-sync/"><img src="docs/media/osstempo-sync-two-sticks.webp" width="360" alt="Two OSSTempo sticks lie on either side of a putting mat. A putter strokes a ball between them while the white comet on each stick moves in step with the other."></a>
+</p>
+<p align="center"><sub>Two sticks in sync.</sub></p>
+
+<p align="center">
   <img src="pcb/renders/v1.2-top.png" width="300" alt="carrier PCB v1.2, front">
   <img src="pcb/renders/v1.2-bottom.png" width="300" alt="carrier PCB v1.2, back: solder arrows and golf-ball logo">
 </p>
@@ -75,6 +80,10 @@ ready-to-flash sketch. The sections below are the full hardware and firmware spe
 that both builds share.
 
 [QuinLED-Dig2go]: https://quinled.info/quinled-dig2go/
+
+## Syncing Two Sticks
+
+Two OSSTempo sticks can now [sync](TEMPO_SYNC_PLAN.md).
 
 ## Hardware
 
