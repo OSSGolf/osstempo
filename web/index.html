@@ -943,13 +943,17 @@ const PRO_TEMPOS = {
       { id: "normanShort", label: "Greg Norman, short putts",   back: 620, down: 300 },
       { id: "normanLong",  label: "Greg Norman, long putts",    back: 630, down: 290 },
     ] },
+    // Fastest to slowest total. Scheffler's long putts have exactly Spieth's values, so they share
+    // that entry (entries are unique per mode; see the check below).
     { label: "Reported (sources not verified)", entries: [
-      { id: "kenyon",      label: "Phil Kenyon tour benchmark", back: 660, down: 330 },
-      { id: "woods300",    label: "Tiger Woods 2",              back: 550, down: 240 },
-      { id: "mcilroy",     label: "Rory McIlroy",               back: 460, down: 240 },
-      { id: "faxon",       label: "Brad Faxon, 12 ft (est.)",   back: 565, down: 280 },
-      { id: "spieth",      label: "Jordan Spieth (est.)",       back: 640, down: 320 },
-      { id: "smithPutt",   label: "Cameron Smith (est.)",       back: 625, down: 313 },
+      { id: "mcilroy",        label: "Rory McIlroy",                                       back: 460, down: 240 },
+      { id: "schefflerShort", label: "Scottie Scheffler, short putts (est.)",              back: 475, down: 300 },
+      { id: "woods300",       label: "Tiger Woods 2",                                      back: 550, down: 240 },
+      { id: "faxon",          label: "Brad Faxon, 12 ft (est.)",                           back: 565, down: 280 },
+      { id: "dechambeauPutt", label: "Bryson DeChambeau, arm-lock (est.)",                 back: 585, down: 295 },
+      { id: "smithPutt",      label: "Cameron Smith (est.)",                               back: 625, down: 313 },
+      { id: "spieth",         label: "Jordan Spieth, Scottie Scheffler long putts (est.)", back: 640, down: 320 },
+      { id: "kenyon",         label: "Phil Kenyon tour benchmark",                         back: 660, down: 330 },
     ] },
   ] },
   1: { sel: "proTempoFull", groups: [
