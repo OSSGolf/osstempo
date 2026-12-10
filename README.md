@@ -281,8 +281,8 @@ It is also the one characteristic the iOS app treats as **optional**, so a stick
 
 | UUID tail | Param | Type | Range / units | Scope | Default (putt / full) |
 |---|---|---|---|---|---|
-| 0002 | backswing ms | uint16 LE | 100-5000 | per-mode | 650 / 900 |
-| 0003 | downswing ms (top→impact) | uint16 LE | 100-5000 | per-mode | 325 / 300 |
+| 0002 | backswing ms | uint16 LE | 100-5000 | per-mode | 650 / 800 |
+| 0003 | downswing ms (top→impact) | uint16 LE | 100-5000 | per-mode | 325 / 267 |
 | 0004 | reach (amber) | uint8 | 1-71 LEDs from center | per-mode | 23 (a 5 ft putt) / 60 |
 | 0005 | brightness | uint8 | 0-255 | global | 40 |
 | 0006 | control | uint8 | 0 idle / 1 loop / 2 single / 3 preview / 4 off | runtime | 1 |
@@ -290,7 +290,7 @@ It is also the one characteristic the iOS app treats as **optional**, so a stick
 | 0008 | finish hold ms | uint16 LE | 0-10000 | global | 600 |
 | 0009 | rest ms | uint16 LE | 0-20000 | global | 3000 |
 | 000a | mode | uint8 | 0 putt / 1 full | persisted | 0 |
-| 000b | top-hold ms | uint16 LE | 0-2000 | per-mode | 0 / 150 |
+| 000b | top-hold ms | uint16 LE | 0-2000 | per-mode | 0 / 0 |
 | 000c | release | uint8 | 0-100 (0 pendular .. 100 lag) | per-mode | 0 / 55 |
 | 000d | follow-thru ms | uint16 LE | 0 = through-swing off; any other value = on, at impact speed | per-mode | 350 / 300 |
 | 000e | rails lit | uint8 | 0/1 (keep impact+aim dots lit) | global | 1 |
@@ -369,6 +369,15 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
   "Custom". The putt downswing is now its own slider: moving the backswing carries the downswing
   at the current ratio (snapped to 0.1, shown as "r : 1"), moving the downswing changes the ratio.
   The through-swing is a three-way choice: Pendulum, **Long finish (1.5×)** (`0016` = 2), Constant speed.
+  In full-swing mode the picker lists full swings instead, in two groups. *Measured*: Tour average
+  driver 847 / 265 ms (TPI 3D database), Elite driver 769 / 253, 5-iron 741 / 256 and wedge 724 / 266
+  (66 players of handicap 3 or better, Madrid et al. 2020; the wedge doubles as the chip / pitch
+  option), Elite women driver 890 / 280 (Parker et al.), Corey Conners 937 / 262 (PING ENSO).
+  *Tour Tempo (coaching frame counts)*: Novosel's 21/7, 24/8 and 27/9 frames at 30 fps, 700 / 233,
+  800 / 267 and 900 / 300 ms, with the pros named as published (not lab-measured). Every full-swing
+  entry also sets the top pause to 0, since pros don't pause at the top; the pause slider stays as a
+  practice aid, and "Custom" shows it ("Custom · 900 / 300 ms · 150 ms pause"). The full-swing
+  default is Tour Tempo 24/8: 800 / 267 ms, no pause. Backswing and downswing stay independent there.
 - **iOS app** (SwiftUI + CoreBluetooth) in the
   [osstempo-ios repo](https://github.com/OSSGolf/osstempo-ios) —
   native controller with numeric tuning (tap to type or hold to adjust), per-value

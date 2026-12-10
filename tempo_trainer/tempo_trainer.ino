@@ -149,7 +149,9 @@ Profile profiles[2] = {
   // for a 5 ft putt on a medium green at this tempo (Grober: head speed = length / (0.62 * downswing);
   // the iOS app's PuttDistance computes the same number). followMs is only "on".
   /* PUTT */ { 650, 325, 23, 0,   0,  350,  0, 70, 1 },
-  /* FULL */ { 900, 300, 60, 150, 55, 300,  0, 70, 1 },   // 3:1 to impact, lag, 300ms follow; aim2 off, 2 LEDs follow-side, at top
+  // Full: Tour Tempo 24/8 (800 / 267 ms, 3:1 to impact), the middle of the measured tour range, with no
+  // top pause (no study measured one); lag, follow on; aim2 off, LED 70, lights at the top.
+  /* FULL */ { 800, 267, 60, 0,   55, 300,  0, 70, 1 },
 };
 
 #include "sync_firmware.h"   // multi-stick sync interface (needs Profile, declared just above)

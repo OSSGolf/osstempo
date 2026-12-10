@@ -204,7 +204,7 @@ static void checkGrober(Profile p) {
 
 int main(void) {
     Profile putt = { 650, 325, 23, 0,   0,  350 };   /* the .ino PUTT default (a 5 ft putt) */
-    Profile full = { 900, 300, 60, 150, 55, 300 };   /* the .ino FULL default */
+    Profile full = { 800, 267, 60, 0,   55, 300 };   /* the .ino FULL default (Tour Tempo 24/8, no top pause) */
 
     printf("PUTT waypoints (amp=%d):\n", putt.reachLeds);
     check("start = center",        positionAt_putt(0, putt),                                        CENTER, 0.01f);
@@ -230,6 +230,11 @@ int main(void) {
     check("follow end = far(0)",   positionAt_full(getReadyMs + full.backswingMs + full.topHoldMs + full.downswingMs + followDur_full(full) - 0.001f, full), 0.0f, 0.5f);
     checkFollowSpeed("FULL", positionAt_full, full, getReadyMs + full.backswingMs + full.topHoldMs + full.downswingMs, followDur_full(full));
     checkContinuity("FULL", positionAt_full, full, cycleDuration_full(full));
+    { Profile held = full; held.topHoldMs = 150;      /* the default has no pause; keep the pause path covered */
+      const float top = getReadyMs + held.backswingMs;
+      check("top pause: still at amber mid-pause", positionAt_full(top + held.topHoldMs / 2.0f, held), CENTER + amp, 0.5f);
+      check("top pause: impact = center", positionAt_full(top + held.topHoldMs + held.downswingMs - 0.001f, held), CENTER, 0.5f);
+      checkContinuity("FULL pause150", positionAt_full, held, cycleDuration_full(held)); }
 
     /* Pendulum through-swing: same stroke up to impact, same finish, decelerating to rest. */
     printf("PENDULUM through-swing:\n");
