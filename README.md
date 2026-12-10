@@ -378,8 +378,8 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
   frames at 30 fps, 600 / 200, 700 / 233, 800 / 267 and 900 / 300 ms, with the pros named as
   published (not lab-measured): Bryson DeChambeau at 18/6, and Tiger Woods both at 21/7 ("Tiger
   Woods 2") and 24/8 ("Tiger Woods 1"), as two sources list him. Both pickers end with a *Reported
-  (sources not verified)* section of user-supplied figures (ranges at their midpoints, est. =
-  estimated), fastest to slowest total. Putt: Rory McIlroy 460 / 240 ms, Scottie Scheffler short putts
+  (sources not verified)* section of user-supplied figures (ranges at their midpoints),
+  fastest to slowest total. Putt: Rory McIlroy 460 / 240 ms, Scottie Scheffler short putts
   475 / 300, Tiger Woods 2 550 / 240, Brad Faxon 12 ft 565 / 280, Bryson DeChambeau arm-lock
   585 / 295, Cameron Smith 625 / 313, Jordan Spieth and Scottie Scheffler long putts 640 / 320 (one
   entry, as their values are identical) and Phil Kenyon's tour benchmark 660 / 330. Full swing: Jon Rahm 630 / 200 ms, Rory McIlroy 615 / 230,
