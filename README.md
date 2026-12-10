@@ -369,10 +369,11 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
   "Custom". The putt downswing is now its own slider: moving the backswing carries the downswing
   at the current ratio (snapped to 0.1, shown as "r : 1"), moving the downswing changes the ratio.
   The through-swing is a three-way choice: Pendulum, **Long finish (1.5×)** (`0016` = 2), Constant speed.
-  In full-swing mode the picker lists full swings instead, in two groups. *Measured*: Tour average
-  driver 847 / 265 ms (TPI 3D database), Elite driver 769 / 253, 5-iron 741 / 256 and wedge 724 / 266
-  (66 players of handicap 3 or better, Madrid et al. 2020; the wedge doubles as the chip / pitch
-  option), Elite women driver 890 / 280 (Parker et al.), Corey Conners 937 / 262 (PING ENSO).
+  In full-swing mode the picker lists full swings instead, in two groups. *Measured*, wedge to
+  driver: Elite wedge 724 / 266 ms, 5-iron 741 / 256 and driver 769 / 253 (66 players of handicap 3
+  or better, Madrid et al. 2020; the wedge doubles as the chip / pitch option), Tour average driver
+  847 / 265 (TPI 3D database), Elite women driver 890 / 280 (Parker et al.), Corey Conners 937 / 262
+  (PING ENSO, club not stated).
   *Tour Tempo (coaching frame counts)*: Novosel's 21/7, 24/8 and 27/9 frames at 30 fps, 700 / 233,
   800 / 267 and 900 / 300 ms, with the pros named as published (not lab-measured). Every full-swing
   entry also sets the top pause to 0, since pros don't pause at the top; the pause slider stays as a
