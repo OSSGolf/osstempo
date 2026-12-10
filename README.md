@@ -363,7 +363,7 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
   next putt's set point on the strip meanwhile. It never stops to be tapped.
   Drills are edited and saved in the browser (localStorage).
   In putt mode the Tempo card opens with a **Pro tempo** picker of measured tour putting strokes
-  (Tour average 670 / 317 ms, Tiger Woods 660 / 300, Loren Roberts 977 / 444, Greg Norman short
+  (Tour average 670 / 317 ms, Tiger Woods 1 · 660 / 300, Loren Roberts 977 / 444, Greg Norman short
   620 / 300 and long 630 / 290; SAM PuttLab and Dr Ralph Mann data). Picking one writes its exact
   backswing and downswing; the picker shows whichever entry matches the current values, or
   "Custom". The putt downswing is now its own slider: moving the backswing carries the downswing
@@ -375,10 +375,13 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
   847 / 265 (TPI 3D database), Elite women driver 890 / 280 (Parker et al.), Corey Conners 937 / 262
   (PING ENSO, club not stated).
   *Tour Tempo (coaching frame counts)*: Novosel's 21/7, 24/8 and 27/9 frames at 30 fps, 700 / 233,
-  800 / 267 and 900 / 300 ms, with the pros named as published (not lab-measured). Every full-swing
-  entry also sets the top pause to 0, since pros don't pause at the top; the pause slider stays as a
-  practice aid, and "Custom" shows it ("Custom · 900 / 300 ms · 150 ms pause"). The full-swing
-  default is Tour Tempo 24/8: 800 / 267 ms, no pause. Backswing and downswing stay independent there.
+  800 / 267 and 900 / 300 ms, with the pros named as published (not lab-measured). Both pickers end
+  with a *Reported (sources not verified)* section of user-supplied figures (ranges at their midpoints,
+  est. = estimated) whose full-swing entries also set their reported top pause, e.g. Hideki Matsuyama
+  1015 / 240 ms with a 200 ms pause. Measured and Tour Tempo entries set the top pause to 0, since no
+  study measured one; the pause slider stays as a practice aid, and "Custom" shows it ("Custom · 900 /
+  300 ms · 150 ms pause"). The full-swing default is Tour Tempo 24/8: 800 / 267 ms, no pause. Backswing
+  and downswing stay independent there.
 - **iOS app** (SwiftUI + CoreBluetooth) in the
   [osstempo-ios repo](https://github.com/OSSGolf/osstempo-ios) —
   native controller with numeric tuning (tap to type or hold to adjust), per-value

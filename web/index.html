@@ -460,7 +460,8 @@
       <select id="proTempo" aria-label="Pro tempo"></select>
       <p class="cap">Measured pro putting strokes. Tour average (99 tour players), Woods and Roberts: SAM PuttLab
         tour data (Marquardt 2007; Woods' and Roberts' downswings derived from their 2.2 ratio). Norman: measured
-        by Dr Ralph Mann at 4 ft and 32 ft.</p>
+        by Dr Ralph Mann at 4 ft and 32 ft. Reported: figures supplied from unpublished or unverified sources;
+        ranges shown at their midpoints; est. = estimated.</p>
     </div>
     <div class="ctl full-only">
       <div class="ctl-head"><span class="name">Pro tempo<span class="hint">backswing / time to impact</span></span></div>
@@ -468,8 +469,10 @@
       <p class="cap">Measured: Tour average from the TPI 3D database (PGA Tour, driver; downswing from its 3.2 ratio);
         Elite driver, 5-iron and wedge from 66 players with handicaps of 3 or better (Madrid et al. 2020); Elite
         women from Parker et al.; Corey Conners on PING's ENSO sensor (downswing from his 3.58 ratio). Tour Tempo:
-        coaching frame counts at 30 fps (Novosel), names as published, not lab-measured. Pros don't pause at the
-        top, so these set the top pause to 0.</p>
+        coaching frame counts at 30 fps (Novosel), names as published, not lab-measured. Reported: figures
+        supplied from unpublished or unverified sources; ranges shown at their midpoints; est. = estimated.
+        Measured and Tour Tempo entries set the top pause to 0 (no study measured one); the reported entries
+        carry the pause their source gives.</p>
     </div>
     <div class="ctl">
       <div class="ctl-head"><span class="name">Backswing<span class="hint putt-only-inline">the downswing keeps its ratio</span></span><span class="val"><span id="backVal">650</span><span class="u"> ms</span></span></div>
@@ -502,7 +505,7 @@
     <div class="ctl full-only">
       <div class="ctl-head"><span class="name">Top pause<span class="hint">practice aid</span></span><span class="val"><span id="topVal">0</span><span class="u"> ms</span></span></div>
       <input type="range" id="top" min="0" max="2000" step="10" value="0" />
-      <p class="cap">Pros don't pause at the top; add one to rehearse the transition.</p>
+      <p class="cap">Measured swings show no pause at the top; some players, like Matsuyama, hold one. Add one to rehearse the transition.</p>
     </div>
     <div class="ctl full-only">
       <div class="ctl-head"><span class="name">Aiming dot<span class="hint">purple, stays lit until the next rep</span></span><span class="val"><span class="u">LED </span><span id="aimPosVal">70</span></span></div>
@@ -925,65 +928,86 @@ bindParam("down", "p", "down", CH.down, true);
 // 10 ms step: the model holds the exact value, and a range input only snaps when it is dragged. Same
 // tables as the iOS app. Each mode's picker lives in its own <select>, shown only in that mode.
 //  - Putt: Norman varies with distance (measured at 4 ft and 32 ft), so he has two. The putt has no
-//    top pause to set, so `top` is null: it is neither matched nor written.
-//  - Full swing: every entry also sets the top pause to 0 (no study measured one), and an entry only
-//    matches with the pause at 0. The wedge doubles as the chip / pitch option.
+//    top pause, so its entries carry no `top`: it is neither matched nor written.
+//  - Full swing: every entry carries its own top pause `top` (ms), written with it and matched
+//    exactly. Measured and Tour Tempo entries use 0 (no study measured one); the reported entries
+//    carry the pause their source gives. The wedge doubles as the chip / pitch option.
+//  - "Reported" groups are user-supplied figures without published sources, kept apart from the
+//    measured data; ranges are entered at their midpoints, rounded to whole ms.
 const PRO_TEMPOS = {
-  0: { sel: "proTempo", top: null, groups: [{ label: null, entries: [
-    { id: "tourAverage", label: "Tour average",             back: 670, down: 317 },
-    { id: "woods",       label: "Tiger Woods",              back: 660, down: 300 },
-    { id: "roberts",     label: "Loren Roberts",            back: 977, down: 444 },
-    { id: "normanShort", label: "Greg Norman, short putts", back: 620, down: 300 },
-    { id: "normanLong",  label: "Greg Norman, long putts",  back: 630, down: 290 },
-  ] }] },
-  1: { sel: "proTempoFull", top: 0, groups: [
+  0: { sel: "proTempo", groups: [
+    { label: "Measured", entries: [
+      { id: "tourAverage", label: "Tour average",               back: 670, down: 317 },
+      { id: "woods",       label: "Tiger Woods 1",              back: 660, down: 300 },
+      { id: "roberts",     label: "Loren Roberts",              back: 977, down: 444 },
+      { id: "normanShort", label: "Greg Norman, short putts",   back: 620, down: 300 },
+      { id: "normanLong",  label: "Greg Norman, long putts",    back: 630, down: 290 },
+    ] },
+    { label: "Reported (sources not verified)", entries: [
+      { id: "kenyon",      label: "Phil Kenyon tour benchmark", back: 660, down: 330 },
+      { id: "woods300",    label: "Tiger Woods 2",              back: 550, down: 240 },
+      { id: "mcilroy",     label: "Rory McIlroy",               back: 460, down: 240 },
+      { id: "faxon",       label: "Brad Faxon, 12 ft (est.)",   back: 565, down: 280 },
+      { id: "spieth",      label: "Jordan Spieth (est.)",       back: 640, down: 320 },
+      { id: "smithPutt",   label: "Cameron Smith (est.)",       back: 625, down: 313 },
+    ] },
+  ] },
+  1: { sel: "proTempoFull", groups: [
     { label: "Measured", entries: [
       // Through the bag, wedge to driver, the way a golfer reads it; Conners' club is not stated.
-      { id: "eliteWedge",       label: "Elite · wedge",         back: 724, down: 266 },
-      { id: "elite5Iron",       label: "Elite · 5-iron",        back: 741, down: 256 },
-      { id: "eliteDriver",      label: "Elite · driver",        back: 769, down: 253 },
-      { id: "tourDriver",       label: "Tour average · driver", back: 847, down: 265 },
-      { id: "eliteWomenDriver", label: "Elite women · driver",  back: 890, down: 280 },
-      { id: "conners",          label: "Corey Conners",         back: 937, down: 262 },
+      { id: "eliteWedge",       label: "Elite · wedge",         back: 724, down: 266, top: 0 },
+      { id: "elite5Iron",       label: "Elite · 5-iron",        back: 741, down: 256, top: 0 },
+      { id: "eliteDriver",      label: "Elite · driver",        back: 769, down: 253, top: 0 },
+      { id: "tourDriver",       label: "Tour average · driver", back: 847, down: 265, top: 0 },
+      { id: "eliteWomenDriver", label: "Elite women · driver",  back: 890, down: 280, top: 0 },
+      { id: "conners",          label: "Corey Conners",         back: 937, down: 262, top: 0 },
     ] },
     { label: "Tour Tempo (coaching frame counts)", entries: [
-      { id: "tempo21", label: "Jack Nicklaus, Ben Hogan, Gary Player", back: 700, down: 233 },
-      { id: "tempo24", label: "Tiger Woods, Ernie Els, Fred Couples",  back: 800, down: 267 },
-      { id: "tempo27", label: "Ben Crenshaw, David Toms, Bobby Jones", back: 900, down: 300 },
+      { id: "tempo21", label: "Jack Nicklaus, Ben Hogan, Gary Player", back: 700, down: 233, top: 0 },
+      { id: "tempo24", label: "Tiger Woods, Ernie Els, Fred Couples",  back: 800, down: 267, top: 0 },
+      { id: "tempo27", label: "Ben Crenshaw, David Toms, Bobby Jones", back: 900, down: 300, top: 0 },
+    ] },
+    { label: "Reported (sources not verified)", entries: [
+      { id: "matsuyama", label: "Hideki Matsuyama",      back: 1015, down: 240, top: 200 },
+      { id: "smithFull", label: "Cameron Smith (est.)",  back: 925,  down: 250, top: 125 },
+      { id: "young",     label: "Cameron Young (est.)",  back: 1050, down: 240, top: 250 },
+      { id: "im",        label: "Sungjae Im (est.)",     back: 1150, down: 260, top: 200 },
     ] },
   ] },
 };
+// Full swing has a top pause (its entries carry `top`); the putt has none.
+const hasTopPause = m => m === 1;
+const pauseText = ms => ms > 0 ? ` · ${ms} ms pause` : "";
 const proTempoEntries = m => PRO_TEMPOS[m].groups.flatMap(g => g.entries);
 for (const m of [0, 1]) {
   const { sel: id, groups } = PRO_TEMPOS[m], sel = $(id);
   const custom = new Option("", "custom"); custom.disabled = true;      // shown, never picked
   sel.add(custom);
   for (const g of groups) {
-    const parent = g.label ? sel.appendChild(Object.assign(document.createElement("optgroup"), { label: g.label })) : sel;
-    for (const t of g.entries) parent.appendChild(new Option(`${t.label} · ${t.back} / ${t.down} ms`, t.id));
+    const parent = sel.appendChild(Object.assign(document.createElement("optgroup"), { label: g.label }));
+    for (const t of g.entries) parent.appendChild(new Option(`${t.label} · ${t.back} / ${t.down} ms${pauseText(t.top ?? 0)}`, t.id));
   }
   // Picking applies at once through the ordinary tunable writes: backswing, downswing, then (full
-  // swing) the top pause. Only the active mode's stick values are written; the other picker is hidden.
+  // swing) the entry's top pause. Only the active mode's stick values are written; the other picker is hidden.
   sel.addEventListener("change", () => {
-    const t = proTempoEntries(m).find(x => x.id === sel.value), top = PRO_TEMPOS[m].top;
+    const t = proTempoEntries(m).find(x => x.id === sel.value);
     if (!t) return;
     const p = profiles[m];
     p.back = t.back; p.down = t.down;
-    if (top !== null) p.top = top;
+    if (hasTopPause(m)) p.top = t.top;
     refreshReadouts();
     if (mode !== m) return;
     queueWrite(CH.back, p.back, true); queueWrite(CH.down, p.down, true);
-    if (top !== null) queueWrite(CH.top, p.top, true);
+    if (hasTopPause(m)) queueWrite(CH.top, p.top, true);
   });
 }
 // The selection is derived from each mode's profile, never stored: an entry whose values match shows
 // as picked, anything else (a nudged slider, a stick's own values) reads as Custom with the live values.
 function showProTempo() {
   for (const m of [0, 1]) {
-    const p = profiles[m], { sel: id, top } = PRO_TEMPOS[m], sel = $(id), custom = sel.options[0];
-    const hit = proTempoEntries(m).find(t => t.back === p.back && t.down === p.down && (top === null || p.top === top));
-    const pause = top !== null && p.top > 0 ? ` · ${p.top} ms pause` : "";
-    custom.textContent = `Custom · ${p.back} / ${p.down} ms${pause}`;
+    const p = profiles[m], sel = $(PRO_TEMPOS[m].sel), custom = sel.options[0], pause = hasTopPause(m);
+    const hit = proTempoEntries(m).find(t => t.back === p.back && t.down === p.down && (!pause || p.top === t.top));
+    custom.textContent = `Custom · ${p.back} / ${p.down} ms${pause ? pauseText(p.top) : ""}`;
     custom.hidden = !!hit;
     sel.value = hit ? hit.id : "custom";
   }
