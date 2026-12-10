@@ -362,6 +362,12 @@ write characteristics), or the Web Bluetooth page (`web/index.html`).
   gap between putts (plus an optional few seconds where the distance changes), showing the
   next putt's set point on the strip meanwhile. It never stops to be tapped.
   Drills are edited and saved in the browser (localStorage).
+  Each distance has its own tempo: **Auto** (the default, and every built-in row: 5 ft and under plays
+  Scottie Scheffler's short putts, 475 / 300 ms, longer his long putts, 640 / 320), **My tempo** (the
+  putt backswing / downswing when the drill starts), or any putt Pro tempo. Before each putt the page
+  writes that tempo's backswing and downswing exactly, then the reach for the distance at that
+  downswing; ending the drill restores your own backswing, downswing and reach. The time estimate
+  counts each putt at its own tempo.
   In putt mode the Tempo card opens with a **Pro tempo** picker of measured tour putting strokes
   (Tour average 670 / 317 ms, Tiger Woods 1 · 660 / 300, Loren Roberts 977 / 444, Greg Norman short
   620 / 300 and long 630 / 290; SAM PuttLab and Dr Ralph Mann data). Picking one writes its exact

@@ -200,11 +200,27 @@
   details.train-edit[open] summary { color: var(--text); }
   details.train-edit[open] summary .chev { transform: rotate(180deg); }
   .sets { margin: 10px 0 8px; }
-  .set-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; color: var(--muted); }
+  .set-row { margin-bottom: 10px; font-size: 12.5px; color: var(--muted); }
+  .set-line { display: flex; align-items: center; gap: 6px; }
   .set-row .n { width: 18px; font-family: "DM Mono", monospace; color: var(--faint); font-size: 11px; }
   .set-row input[type=number] { width: 68px; }
   .set-row .grow { flex: 1; }
   .set-row .train-btn { padding: 7px 9px; font-size: 12px; }
+  /* A drill tempo pick: the line of text is the control. A transparent <select> lies over it, so the
+     line reads as written while a tap opens the native menu. */
+  .tempo-pick {
+    position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+    font-size: 12px; color: var(--muted); line-height: 1.35; cursor: pointer;
+    padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; transition: border-color .2s;
+  }
+  .tempo-pick:hover { border-color: var(--faint); color: var(--text); }
+  .tempo-pick:focus-within { border-color: var(--amber); }
+  .tempo-pick .k { color: var(--faint); }
+  .tempo-pick .chev { color: var(--faint); font-size: 10px; }
+  .train .tempo-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; }
+  .set-row .tempo-pick { margin: 6px 0 0 24px; }      /* under the feet, past the row number */
+  .sets-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .train-tempo { font-family: "DM Mono", monospace; font-size: 12px; color: var(--muted); margin-top: 8px; }
   .train-field { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
   .train-field .name { font-size: 13.5px; font-weight: 600; }
   .train-field .hint { color: var(--faint); font-weight: 500; font-size: 11.5px; }
@@ -383,7 +399,11 @@
       <details class="train-edit" id="drillEdit">
         <summary>Edit drill <span class="chev">▾</span></summary>
         <div class="sets" id="drillSets"></div>
-        <button id="setAdd" class="train-btn">+ Add distance</button>
+        <div class="sets-foot">
+          <button id="setAdd" class="train-btn">+ Add distance</button>
+          <label class="tempo-pick"><span>Set every distance to…</span><span class="chev">▾</span>
+            <select id="drillTempoAll" class="tempo" aria-label="Set every distance's tempo"></select></label>
+        </div>
         <div class="train-field">
           <span class="name">Rounds</span>
           <input id="drillRounds" type="number" min="1" max="20" inputmode="numeric" aria-label="Rounds">
@@ -416,7 +436,10 @@
     </div>
     <div id="trainRun" hidden>
       <div class="train-now" id="runNow">
-        <div class="train-ft"><span id="runFt">3</span><small> ft</small></div>
+        <div>
+          <div class="train-ft"><span id="runFt">3</span><small> ft</small></div>
+          <div class="train-tempo" id="runTempo"></div>
+        </div>
         <div class="train-where"><b id="runPutt">Putt 1 of 10</b><br><span id="runSet">Set 1 of 4</span></div>
       </div>
       <div class="train-bar"><i id="runBar"></i></div>
@@ -670,10 +693,11 @@ function impactLegMs(p) {
   return p.down - Math.floor(p.down * dIn / (dIn + dOut));
 }
 
-// Build the timeline of one full rep for the active mode.
+// Build the timeline of one full rep for the active mode, of profile `p` (the mode's own by default;
+// the drill estimate passes a putt profile at each row's tempo).
 // Each segment: { dur, pos(ph)->led|null, marks:[{i,c}], label }
-function buildTimeline() {
-  const p = P(), amp = p.reach, rel = p.release / 100;
+function buildTimeline(p = P()) {
+  const amp = p.reach, rel = p.release / 100;
   const G = (c) => ({ green: "--green", amber: "--amber", red: "--red" }[c]);
   const MB = { i: Math.round(CENTER), c: G("green") };       // ball
   const followDur = (downSeg) => followDurMs(p, downSeg);
@@ -821,7 +845,8 @@ function roundRect(x, y, w, h, r) {
 /* ====================== Animation loop ====================== */
 let timeline = buildTimeline();
 let total = 0, t0 = performance.now();
-function rebuild() { timeline = buildTimeline(); total = timeline.reduce((s, x) => s + x.dur, 0); }
+const timelineMs = tl => tl.reduce((s, x) => s + x.dur, 0);
+function rebuild() { timeline = buildTimeline(); total = timelineMs(timeline); }
 rebuild();
 // One stroke without the rest gap (always the timeline's last segment): what a single (control 2) plays.
 const strokeMs = () => total - globals.rest;
@@ -891,7 +916,8 @@ function refreshReadouts() {
   showPuttPicks();
   $("ready").value = globals.ready; $("hold").value = globals.hold; $("rest").value = globals.rest;
   rebuild();
-  showDrillSum();                       // its time estimate follows the tempo
+  showDrillSum();                       // its time estimate follows the tempo,
+  showDrillTempos();                    // and "My tempo" in the drill editor is the putt tempo
 }
 
 // Each slider -> state + throttled BLE write
@@ -1214,10 +1240,14 @@ $("puttFt").addEventListener("keydown", e => { if (e.key === "Enter") $("puttSet
 // played. It never stops to be tapped: between putts it waits the Rest gap, plus `breakS` where the
 // distance changes so there is time to move, and meanwhile the strip shows the next putt's set point
 // (control 3). With no stick connected it runs on screen.
+// Each distance also has a tempo (see drillTempo): before its putt the page writes that tempo's
+// backswing and downswing exactly, and the reach for the distance at that downswing. The putt profile
+// is snapshotted at Start and restored at End.
 const DRILL_STORE = "osstempo.training.v1";
 const DRILL_BREAKS = [0, 5, 10, 20, 30];             // extra seconds at a new distance, on top of the Rest gap
 const DRILL_MAX_SETS = 20;
 const FIRST_PUTT_MIN_MS = 5000;                       // after Start: time to put the phone down and walk to the ball
+// Built-in rows carry no tempo, so cleanDrill gives each one "auto".
 const BUILTIN_DRILLS = [
   { name: "Ladder: 3, 5, 10, 15 ft", rounds: 1, shuffle: false, breakS: 5,
     sets: [{ ft: 3, reps: 10 }, { ft: 5, reps: 10 }, { ft: 10, reps: 10 }, { ft: 15, reps: 10 }] },
@@ -1227,27 +1257,45 @@ const BUILTIN_DRILLS = [
 const clampFt = v => Math.max(PUTT_FEET_MIN, Math.min(PUTT_FEET_MAX, Math.round((+v || PUTT_FEET_MIN) * 2) / 2));
 const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v) || lo));
 const feetWords = ft => `${ft} ${ft === 1 ? "foot" : "feet"}`;
+
+/* a drill row's tempo: "auto" (by distance), "mine" (the user's own putt tempo), or a putt Pro tempo id */
+const DRILL_AUTO_SHORT_FT = 5;                         // auto: a putt this long or shorter is a short putt
+const DRILL_AUTO = { short: { id: "schefflerShort", name: "Scheffler short" }, long: { id: "schefflerLong", name: "Scheffler long" } };
+const puttPreset = id => proTempoEntries(0).find(t => t.id === id);
+console.assert(puttPreset(DRILL_AUTO.short.id) && puttPreset(DRILL_AUTO.long.id), "DRILL_AUTO: missing putt preset");
+// Anything else, a missing field from before drill tempos included, reads as auto.
+const cleanTempo = v => v === "mine" || (typeof v === "string" && puttPreset(v)) ? v : "auto";
+// What a row's tempo plays at distance `ft`, with `mine` the user's own putt tempo ({ back, down }).
+// `name` is the editor's wording ("Auto · Scheffler short"), `label` the run screen's (no "Auto").
+function drillTempo(tempo, ft, mine) {
+  if (tempo === "mine") return { name: "My tempo", label: "My tempo", back: mine.back, down: mine.down };
+  const auto = tempo === "auto" ? (ft <= DRILL_AUTO_SHORT_FT ? DRILL_AUTO.short : DRILL_AUTO.long) : null;
+  const t = puttPreset(auto ? auto.id : tempo);
+  return { name: auto ? `Auto · ${auto.name}` : t.label, label: t.label, back: t.back, down: t.down };
+}
+const tempoMs = t => `${t.back} / ${t.down} ms`;
 // Every drill, built in, saved, stored or edited, passes through here, so the rest of the code can
 // trust its shape. Key order is fixed, which is what lets sameDrill compare by JSON.
 function cleanDrill(d) {
   d = d && typeof d === "object" ? d : {};
   const sets = (Array.isArray(d.sets) ? d.sets : []).slice(0, DRILL_MAX_SETS)
-    .map(s => ({ ft: clampFt(s && s.ft), reps: clampInt(s && s.reps, 1, 50) }));
+    .map(s => ({ ft: clampFt(s && s.ft), reps: clampInt(s && s.reps, 1, 50), tempo: cleanTempo(s && s.tempo) }));
   return {
     name: String(d.name || "").trim().slice(0, 40),
-    sets: sets.length ? sets : [{ ft: 3, reps: 10 }],
+    sets: sets.length ? sets : [{ ft: 3, reps: 10, tempo: "auto" }],
     rounds: clampInt(d.rounds, 1, 20),
     shuffle: !!d.shuffle,
     breakS: DRILL_BREAKS.includes(+d.breakS) ? +d.breakS : 0,
   };
 }
 const sameDrill = (a, b) => JSON.stringify(cleanDrill(a)) === JSON.stringify(cleanDrill(b));
-// The drill as a flat list of putts, in the order they will be played.
+// The drill as a flat list of putts, in the order they will be played. Each putt carries its row's
+// tempo, so a shuffled putt keeps it wherever it lands.
 function drillQueue(d) {
   const q = [];
   for (let r = 0; r < d.rounds; r++) {
     const round = [];
-    d.sets.forEach((s, set) => { for (let rep = 0; rep < s.reps; rep++) round.push({ ft: s.ft, set, rep, reps: s.reps, round: r }); });
+    d.sets.forEach((s, set) => { for (let rep = 0; rep < s.reps; rep++) round.push({ ft: s.ft, tempo: s.tempo, set, rep, reps: s.reps, round: r }); });
     if (d.shuffle) for (let i = round.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1)); [round[i], round[j]] = [round[j], round[i]];
     }
@@ -1294,6 +1342,17 @@ function renderDrillPick() {
   group("Saved", savedDrills, "s");
   pick.value = value;
 }
+// The tempo menu, the same for every row and for "Set every distance": Auto, My tempo (with the putt
+// tempo's live values, see showDrillTempos), then the putt Pro tempos in their sections.
+function fillTempoMenu(sel) {
+  const s = DRILL_AUTO, opt = (parent, value, text) => parent.appendChild(new Option(text, value));
+  opt(sel, "auto", `Auto (${DRILL_AUTO_SHORT_FT} ft and under: ${s.short.name}; longer: ${s.long.name})`);
+  opt(sel, "mine", "");
+  for (const g of PRO_TEMPOS[0].groups) {
+    const parent = sel.appendChild(Object.assign(document.createElement("optgroup"), { label: g.label }));
+    for (const t of g.entries) opt(parent, t.id, `${t.label} · ${tempoMs(t)}`);
+  }
+}
 function renderDrillSets() {
   const box = $("drillSets"), n = drill.sets.length;
   box.textContent = "";
@@ -1301,27 +1360,52 @@ function renderDrillSets() {
     const row = document.createElement("div");
     row.className = "set-row"; row.dataset.i = i;
     row.innerHTML =
+      `<div class="set-line">` +
       `<span class="n">${i + 1}</span>` +
       `<input type="number" class="ft" min="${PUTT_FEET_MIN}" max="${PUTT_FEET_MAX}" step="0.5" inputmode="decimal" aria-label="Distance ${i + 1} in feet"><span>ft ×</span>` +
       `<input type="number" class="reps" min="1" max="50" inputmode="numeric" aria-label="Putts at distance ${i + 1}"><span class="grow">putts</span>` +
       `<button class="train-btn" data-act="up" aria-label="Move distance ${i + 1} up">↑</button>` +
       `<button class="train-btn" data-act="down" aria-label="Move distance ${i + 1} down">↓</button>` +
-      `<button class="train-btn" data-act="del" aria-label="Remove distance ${i + 1}">✕</button>`;
+      `<button class="train-btn" data-act="del" aria-label="Remove distance ${i + 1}">✕</button>` +
+      `</div>` +
+      `<label class="tempo-pick"><span><span class="k">Tempo:</span> <span class="txt"></span></span><span class="chev">▾</span>` +
+      `<select class="tempo" aria-label="Tempo for ${s.ft} ft"></select></label>`;
     row.querySelector(".ft").value = s.ft;
     row.querySelector(".reps").value = s.reps;
+    const sel = row.querySelector("select.tempo");
+    fillTempoMenu(sel);
+    sel.value = s.tempo;
     row.querySelector('[data-act="up"]').disabled = i === 0;
     row.querySelector('[data-act="down"]').disabled = i === n - 1;
     row.querySelector('[data-act="del"]').disabled = n === 1;
     box.appendChild(row);
   });
   $("setAdd").disabled = n >= DRILL_MAX_SETS;
+  showDrillTempos();
 }
-// "40 putts: 3 ft ×10, 5 ft ×10 … · about 9 min". The estimate follows the current tempo.
+// Each row's tempo line, and "My tempo" in every menu, at the putt tempo's live values.
+function showDrillTempos() {
+  const mine = profiles[0];
+  document.querySelectorAll("#drillSets .set-row").forEach(row => {
+    const s = drill.sets[+row.dataset.i], t = drillTempo(s.tempo, s.ft, mine);
+    row.querySelector(".txt").textContent = `${t.name} · ${tempoMs(t)}`;
+  });
+  document.querySelectorAll('#drillEdit select.tempo option[value="mine"]').forEach(o => { o.textContent = `My tempo · ${tempoMs(mine)}`; });
+}
+// One putt's stroke at tempo `t` from `ft` feet: the timeline of the putt profile at that tempo and
+// the reach for that distance, without the Rest gap. Meant for putt mode, the only one Training shows.
+function puttStrokeMs(t, ft) {
+  const p = { ...profiles[0], back: t.back, down: t.down, reach: puttReachLeds(ft, t.down) };
+  return timelineMs(buildTimeline(p)) - globals.rest;
+}
+// "40 putts: 3 ft ×10, 5 ft ×10 … · about 9 min". Each putt is counted at its own row's tempo.
 function showDrillSum() {
   const q = drillQueue(drill);
   let moves = 0;
   for (let i = 1; i < q.length; i++) if (q[i].ft !== q[i - 1].ft) moves++;
-  const ms = q.length * (strokeMs() + globals.rest) + moves * drill.breakS * 1000;
+  const roundMs = drill.sets.reduce((sum, s) =>
+    sum + s.reps * (puttStrokeMs(drillTempo(s.tempo, s.ft, profiles[0]), s.ft) + globals.rest), 0);
+  const ms = drill.rounds * roundMs + moves * drill.breakS * 1000;
   const sets = drill.sets.map(s => `${s.ft} ft ×${s.reps}`).join(", ");
   const extras = (drill.rounds > 1 ? `, ${drill.rounds} rounds` : "") + (drill.shuffle ? ", shuffled" : "");
   $("drillSum").innerHTML = `<b>${q.length} putts</b>: ${sets}${extras} · about ${Math.max(1, Math.round(ms / 60000))} min`;
@@ -1334,6 +1418,7 @@ function renderDrill() {
   $("drillBreak").value = drill.breakS;
   $("drillSay").checked = drillSay;
   $("drillName").value = drill.name;
+  $("drillTempoAll").value = "";
   $("drillDel").disabled = !savedDrills.some(d => d.name === drill.name);
   showDrillSum();
 }
@@ -1349,6 +1434,7 @@ $("drillSets").addEventListener("change", e => {
   const s = drill.sets[+row.dataset.i];
   if (e.target.classList.contains("ft")) s.ft = e.target.value;
   else if (e.target.classList.contains("reps")) s.reps = e.target.value;
+  else if (e.target.classList.contains("tempo")) s.tempo = e.target.value;
   drillEdited();
 });
 $("drillSets").addEventListener("click", e => {
@@ -1362,9 +1448,23 @@ $("drillSets").addEventListener("click", e => {
 });
 $("setAdd").addEventListener("click", () => {
   const last = drill.sets[drill.sets.length - 1];
-  drill.sets.push({ ft: Math.min(PUTT_FEET_MAX, last.ft + 5), reps: last.reps });
+  drill.sets.push({ ft: Math.min(PUTT_FEET_MAX, last.ft + 5), reps: last.reps, tempo: last.tempo });
   drillEdited();
 });
+// "Set every distance to…": a placeholder that is never picked, then the rows' own menu.
+{
+  const all = $("drillTempoAll"), none = new Option("Set every distance to…", "");
+  none.disabled = none.hidden = true;
+  all.add(none);
+  fillTempoMenu(all);
+  all.addEventListener("change", () => {
+    const v = cleanTempo(all.value);
+    drill.sets.forEach(s => { s.tempo = v; });
+    drillEdited();
+    const t = drillTempo(v, 0, profiles[0]);
+    toast(`Every distance: ${v === "auto" ? "Auto" : t.label}`);
+  });
+}
 $("drillRounds").addEventListener("change", e => { drill.rounds = e.target.value; drillEdited(); });
 $("drillShuffle").addEventListener("change", e => { drill.shuffle = e.target.checked; drillEdited(); });
 $("drillBreak").addEventListener("change", e => { drill.breakS = +e.target.value; drillEdited(); });
@@ -1391,8 +1491,17 @@ $("drillDel").addEventListener("click", () => {
 
 /* ---- drill runner ---- */
 // phase: "gap" (Rest gap before a putt), "move" (Rest gap plus the break, at a new distance),
-// "stroke" (the stick is playing the putt), "paused", "done".
-const drillRun = { on: false, d: null, q: [], i: 0, phase: "", timer: 0, until: 0, startedAt: 0, endedAt: 0, hit: 0, skipped: 0 };
+// "stroke" (the stick is playing the putt), "paused", "done". `own` is the user's putt backswing,
+// downswing and reach at Start: "My tempo" while the drill runs, and put back at End.
+const drillRun = { on: false, d: null, q: [], i: 0, phase: "", timer: 0, until: 0, startedAt: 0, endedAt: 0, hit: 0, skipped: 0, own: null };
+const ownPutt = () => ({ back: profiles[0].back, down: profiles[0].down, reach: profiles[0].reach });
+// The putt profile's backswing, downswing and reach to a connected stick, exactly: the sliders' write
+// path without the putt ratio coupling, and the release left alone.
+function writePuttTempo() {
+  const p = profiles[0];
+  queueWrite(CH.back, p.back, true); queueWrite(CH.down, p.down, true); queueWrite(CH.reach, p.reach, false);
+}
+const putTempo = p => drillTempo(p.tempo, p.ft, drillRun.own);
 
 function say(text) {
   if (!drillSay || !window.speechSynthesis) return;
@@ -1417,7 +1526,7 @@ document.addEventListener("visibilitychange", () => { if (drillRun.on && drillRu
 function drillStart() {
   const d = cleanDrill(drill), q = drillQueue(d);
   if (mode !== 0) setMode(0);
-  Object.assign(drillRun, { on: true, d, q, i: 0, hit: 0, skipped: 0, startedAt: Date.now(), endedAt: 0 });
+  Object.assign(drillRun, { on: true, d, q, i: 0, hit: 0, skipped: 0, startedAt: Date.now(), endedAt: 0, own: ownPutt() });
   $("trainSetup").hidden = true; $("trainRun").hidden = false;
   keepAwake(true);
   say(feetWords(q[0].ft));
@@ -1432,14 +1541,15 @@ function drillAfter(ms, phase) {
   drillLineUp();
   showDrill();
 }
-// Set the backswing for the current putt's distance and show it: the stick goes to set point
-// (control 3), the ball and the new amber top, rather than an idle dot. Not running, the stick
-// takes the reach at once, and the stroke that follows starts from it.
+// Set the current putt's tempo and the backswing for its distance at that tempo, and show it: the
+// stick goes to set point (control 3), the ball and the new amber top, rather than an idle dot. Not
+// running, the stick takes them at once, and the stroke that follows plays them (as does the page's
+// own animation, with no stick).
 function drillLineUp() {
-  const p = drillRun.q[drillRun.i];
-  profiles[0].reach = puttReachLeds(p.ft, profiles[0].down);
+  const p = drillRun.q[drillRun.i], t = putTempo(p);
+  Object.assign(profiles[0], { back: t.back, down: t.down, reach: puttReachLeds(p.ft, t.down) });
   refreshReadouts();
-  if (connected) queueWrite(CH.reach, profiles[0].reach, false);
+  writePuttTempo();
   if (runState !== 3) setRun(3);
 }
 function drillPutt() {
@@ -1509,6 +1619,11 @@ function drillEnd() {
   clearTimeout(r.timer);
   if (drillDriving()) setRun(0);
   r.on = false; r.phase = "";
+  // The user's own putt tempo and reach come back. A stick in full swing (connect found it there, and
+  // setMode ends the drill) is not written: its putt values are read when it returns to putt mode.
+  Object.assign(profiles[0], r.own);
+  refreshReadouts();
+  if (mode === 0) writePuttTempo();
   keepAwake(false);
   if (window.speechSynthesis) speechSynthesis.cancel();
   $("trainSetup").hidden = false; $("trainRun").hidden = true;
@@ -1520,6 +1635,8 @@ function showDrill() {
   if (!r.on) return;
   const done = r.phase === "done", p = r.q[Math.min(r.i, r.q.length - 1)];
   $("runFt").textContent = p.ft;
+  const t = putTempo(p);
+  $("runTempo").textContent = `${t.label} · ${tempoMs(t)}`;
   $("runNow").classList.toggle("moving", r.phase === "move");
   if (done) {
     $("runPutt").textContent = `${r.hit} putts`;
@@ -1745,6 +1862,8 @@ async function connect() {
     if (rollingSupported) globals.rolling = await readU(CH.start, false);
     $("fwVer").textContent = await readFirmware();
     $("fwLine").hidden = false;
+    // A drill started before the link: its own putt tempo is now the stick's, so End restores that.
+    if (drillRun.on && mode === 0) drillRun.own = ownPutt();
     setMode(mode);
     refreshReadouts();
     // A stick that is off stays off: show it, do not wake it. Anything else starts running, as before.
