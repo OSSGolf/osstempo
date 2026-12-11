@@ -2,9 +2,9 @@
   <a href="https://ossgolf.com"><img src="docs/media/ossgolf-logo.png" width="340" alt="oss/golf: for the hackers"></a>
 </p>
 
-# OSSTempo
+# OSSTempo Smart Alignment Stick
 
-A golf tempo trainer you build yourself: an ESP32, an LED strip, and a dot of light
+A smart alignment stick you build yourself: an ESP32, an LED strip, and a dot of light
 that paces your stroke.
 
 Part of [OSSGolf](https://ossgolf.com), open source golf projects.

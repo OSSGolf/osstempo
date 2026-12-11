@@ -1,6 +1,6 @@
-# OSSTempo build docs
+# OSSTempo Smart Alignment Stick: Build Docs
 
-An open-source golf tempo trainer. A WS2812B LED strip animates a white "comet"
+An open source smart alignment stick for golf. A WS2812B LED strip animates a white "comet"
 that runs a putt or a full swing, so you groove your tempo to a moving light.
 Two reference dots (green = ball/impact, amber = top of backswing) bound the
 motion. Control is over Bluetooth from a phone or a web page. No audio, no cloud,
